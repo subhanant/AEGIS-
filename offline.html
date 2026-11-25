@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ResqLink India — Offline</title>
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&display=swap');
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Outfit', system-ui, sans-serif;
+      background: linear-gradient(135deg, #f8fbff 0%, #eef6ff 50%, #f0fdf8 100%);
+      color: #0f172a;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    .icon {
+      font-size: 4rem;
+      margin-bottom: 1.5rem;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: 0.5
+      }
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: #e11d48;
+      margin-bottom: 0.5rem;
+    }
+
+    p {
+      color: #475569;
+      font-size: 1rem;
+      line-height: 1.6;
+      max-width: 340px;
+    }
+
+    .numbers {
+      margin-top: 2rem;
+      background: #ffffff;
+      border: 1px solid #fecdd3;
+      border-bottom: 4px solid #fda4af;
+      border-radius: 1rem;
+      padding: 1.25rem 1.75rem;
+      width: 100%;
+      max-width: 340px;
+      box-shadow: 0 14px 30px rgba(15, 23, 42, 0.08);
+    }
+
+    .numbers h2 {
+      font-size: 0.85rem;
+      color: #e11d48;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 1rem;
+    }
+
+    .num-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .num-row:last-child {
+      border-bottom: none;
+    }
+
+    .num-label {
+      font-size: 0.85rem;
+      color: #334155;
+    }
+
+    .num-val {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #0f172a;
+      letter-spacing: 0.05em;
+    }
+
+    a.num-val {
+      color: #dc2626;
+      text-decoration: none;
+    }
+
+    .retry-btn {
+      margin-top: 2rem;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-bottom: 3px solid #fda4af;
+      color: #e11d48;
+      padding: 0.75rem 2rem;
+      border-radius: 2rem;
+      font-family: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .retry-btn:hover {
+      background: rgba(225, 29, 72, 0.25);
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="icon">📡</div>
+  <h1>You're Offline</h1>
+  <p>No internet connection detected. The app is working in offline mode. Core features like emergency numbers and first
+    aid are still available.</p>
+
+  <div class="numbers">
+    <h2>🚨 Emergency Contacts (Saved)</h2>
+    <div class="num-row">
+      <span class="num-label">National Emergency</span>
+      <a class="num-val" href="tel:112">112</a>
+    </div>
+    <div class="num-row">
+      <span class="num-label">Police</span>
+      <a class="num-val" href="tel:100">100</a>
+    </div>
+    <div class="num-row">
+      <span class="num-label">Fire</span>
+      <a class="num-val" href="tel:101">101</a>
+    </div>
+    <div class="num-row">
+      <span class="num-label">Ambulance</span>
+      <a class="num-val" href="tel:108">108</a>
+    </div>
+    <div class="num-row">
+      <span class="num-label">Women Helpline</span>
+      <a class="num-val" href="tel:1091">1091</a>
+    </div>
+    <div class="num-row">
+      <span class="num-label">Cyber Crime</span>
+      <a class="num-val" href="tel:1930">1930</a>
+    </div>
+  </div>
+
+  <button class="retry-btn" onclick="window.location.reload()">🔄 Retry Connection</button>
+</body>
+
+</html>

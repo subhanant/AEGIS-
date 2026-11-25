@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description"
+    content="ResqLink India - Integrated emergency directory, SOS panic alert, first-aid instructions, and personal emergency tools for India. Offline first and installable.">
+  <meta name="theme-color" content="#f4f8ff">
+  <title>ResqLink India - Emergency Hub & SOS</title>
+
+  <!-- Web App Manifest for PWA Setup -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="logo.svg">
+
+  <!-- Google Fonts Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+
+  <!-- Custom Styling -->
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+  <!-- 3D Light Ambient Scene -->
+  <div class="scene-3d-backdrop" aria-hidden="true">
+    <div class="orb-3d orb-3d-sky"></div>
+    <div class="orb-3d orb-3d-mint"></div>
+    <div class="orb-3d orb-3d-lavender"></div>
+  </div>
+
+  <!-- Full-screen Emergency Strobe Flasher Overlay (Hidden by default) -->
+  <div id="strobe-overlay" class="strobe-overlay"></div>
+
+  <!-- Main Application Wrapper -->
+  <div class="app-container">
+
+    <!-- Top Header Area -->
+    <header>
+      <div class="brand-wrapper">
+        <div class="brand">
+          <img src="logo.svg" alt="ResqLink Logo"
+            style="width: 2.2rem; height: 2.2rem; filter: drop-shadow(0 0 5px var(--color-sos-glow));">
+          <h1>Resq<span>Link</span> India</h1>
+        </div>
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+          <button id="pwa-install-btn" class="connection-pill"
+            style="display: none; background: rgba(225, 29, 72, 0.15); border-color: rgba(225, 29, 72, 0.3); color: var(--color-sos); cursor: pointer; gap: 0.35rem;">
+            <i data-lucide="download"></i>
+            <span>Install App</span>
+          </button>
+          <div id="connection-pill" class="connection-pill online">
+            <i data-lucide="radio"></i>
+            <span>Checking DB...</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Integrated Search Box -->
+      <div class="search-wrapper">
+        <i data-lucide="search"></i>
+        <input type="text" id="search-input" class="search-input"
+          placeholder="Search police, fire, ambulance, 112, cyber crime...">
+      </div>
+    </header>
+
+    <!-- Emergency Ticker Banner (active when SOS is triggered) -->
+    <div id="emergency-ticker-banner" class="emergency-ticker-banner">
+      <div class="ticker-wrapper">
+        <div class="ticker-text">🚨 EMERGENCY SOS ACTIVE • LIVE LOCATION DISPATCHING • SIREN & STROBE TRIGGERED •
+          CONTACTING SERVICES • </div>
+        <div class="ticker-text">🚨 EMERGENCY SOS ACTIVE • LIVE LOCATION DISPATCHING • SIREN & STROBE TRIGGERED •
+          CONTACTING SERVICES • </div>
+      </div>
+    </div>
+
+    <!-- TAB 1: Emergency Directory View -->
+    <main id="directory-view" class="view-panel active">
+      <div class="directory-header-row">
+        <h2 class="category-title">
+          <i data-lucide="phone-call" style="color: var(--color-sos);"></i>
+          National Helplines
+        </h2>
+        <span id="directory-count" class="directory-count-pill">17 services</span>
+      </div>
+
+      <div class="filter-chips" id="category-filters" role="tablist" aria-label="Filter emergency categories">
+        <button class="filter-chip active" data-category="all">All</button>
+        <button class="filter-chip" data-category="sos">Emergency</button>
+        <button class="filter-chip" data-category="medical">Medical</button>
+        <button class="filter-chip" data-category="women">Women &amp; Child</button>
+        <button class="filter-chip" data-category="safety">Safety</button>
+        <button class="filter-chip" data-category="utility">Utility</button>
+      </div>
+
+      <div id="directory-list" class="contacts-grid">
+        <!-- Dynamically filled with emergency cards from app.js -->
+      </div>
+    </main>
+
+    <!-- TAB 2: SOS Panic Dashboard View -->
+    <section id="sos-view" class="view-panel">
+      <div class="sos-container">
+
+        <!-- Active Status Text -->
+        <div class="sos-status">
+          <h2 id="sos-title-text">Emergency SOS Panic</h2>
+          <p id="sos-sub-text">Tap button in danger to trigger loud alerts & visuals.</p>
+        </div>
+
+        <!-- Pulse Ring Triggers with Live Location Display -->
+        <div class="sos-trigger-wrapper">
+          <div class="siren-sweeper"></div>
+          <div class="sos-btn-pulse-1"></div>
+          <div class="sos-btn-pulse-2"></div>
+          <button id="sos-btn" class="sos-btn" aria-label="Trigger emergency alert">
+            <div class="siren-svg-wrapper">
+              <svg class="siren-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round" stroke-linejoin="round">
+                <!-- Siren base -->
+                <path d="M4 20h16a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1z" fill="currentColor"
+                  opacity="0.3"></path>
+                <!-- Siren dome -->
+                <path d="M6 16c0-3.3 2.7-6 6-6s6 2.7 6 6" class="siren-dome" fill="currentColor" opacity="0.2"></path>
+                <!-- Siren bulb -->
+                <circle cx="12" cy="15" r="1.5" class="siren-bulb" fill="currentColor"></circle>
+                <!-- Siren light rays -->
+                <line x1="12" y1="2" x2="12" y2="6" class="siren-ray ray-1"></line>
+                <line x1="5" y1="5" x2="8" y2="8" class="siren-ray ray-2"></line>
+                <line x1="19" y1="5" x2="16" y2="8" class="siren-ray ray-3"></line>
+              </svg>
+            </div>
+            <p>SOS</p>
+            <span id="sos-btn-subtext">TAP IN CRISIS</span>
+          </button>
+        </div>
+
+        <!-- Live GPS Radar HUD Badge on SOS Button -->
+        <div id="sos-live-gps-badge" class="sos-live-gps-badge">
+          <i data-lucide="map-pin"></i>
+          <span id="sos-live-gps-text">LIVE GPS: Locating...</span>
+        </div>
+
+        <div class="sos-cards-grid">
+          <!-- Alarm Settings Widget -->
+          <div class="sos-settings-card">
+            <div class="setting-row">
+              <div class="setting-label">
+                <i data-lucide="volume-2"></i>
+                <span>Loud Siren Alert</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="siren-toggle" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-row" style="flex-direction: column; align-items: flex-start; gap: 0.5rem;">
+              <div class="volume-control">
+                <i data-lucide="volume-x"></i>
+                <input type="range" id="volume-slider" class="volume-slider" min="0" max="1" step="0.05" value="0.7"
+                  aria-label="Siren volume control">
+                <i data-lucide="volume-2"></i>
+              </div>
+            </div>
+            <div class="setting-row setting-row-divider">
+              <div class="setting-label">
+                <i data-lucide="zap"></i>
+                <span>Visual Screen Strobe</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="strobe-toggle" checked>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="setting-row setting-row-divider">
+              <div class="setting-label">
+                <i data-lucide="mail" style="color: var(--color-medical);"></i>
+                <span>Auto Email Alert</span>
+              </div>
+              <span class="always-on-pill">ALWAYS ON</span>
+            </div>
+          </div>
+
+          <!-- Email SOS Dispatcher Card (Merged with SOS Button) -->
+          <div class="location-card email-sos-card">
+            <div class="location-header">
+              <div class="location-title" style="color: var(--color-medical);">
+                <i data-lucide="mail"></i>
+                <span>SOS Alert Dispatch</span>
+              </div>
+              <span id="email-status-badge" class="email-status-badge idle">Ready</span>
+            </div>
+
+            <p class="email-recipient-line">
+              Recipient: <strong>Protected Emergency Contact</strong>
+            </p>
+
+            <div style="display: flex; gap: 0.5rem; flex-direction: column; margin-top: auto;">
+              <button id="send-email-btn" class="location-btn email-send-btn" style="width: 100%;">
+                <i data-lucide="send"></i>
+                <span>Send SOS Alert Now</span>
+              </button>
+              <div id="offline-queue-badge" class="offline-queue-badge" style="display: none;">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Geolocation Dashboard Card -->
+        <div class="location-card">
+          <div class="location-header">
+            <div class="location-title">
+              <i data-lucide="map-pin"></i>
+              <span>Your Live GPS Coordinates</span>
+            </div>
+            <button id="refresh-gps-btn" class="action-btn" title="Refresh GPS Location"
+              style="width: 2.2rem; height: 2.2rem;">
+              <i data-lucide="refresh-cw"></i>
+            </button>
+          </div>
+          <div class="gps-dashboard-grid">
+            <div class="radar-container">
+              <div class="radar-grid"></div>
+              <div class="radar-sweep"></div>
+              <div class="radar-ping"></div>
+              <div class="radar-dot"></div>
+            </div>
+            <div class="location-details">
+              <div>LATITUDE: <span id="lat-display">Fetching...</span></div>
+              <div>LONGITUDE: <span id="lng-display">Fetching...</span></div>
+            </div>
+          </div>
+          <div class="location-actions">
+            <button id="copy-gps-btn" class="location-btn">
+              <i data-lucide="copy"></i>
+              <span>Copy Coordinates</span>
+            </button>
+            <button id="share-gps-btn" class="location-btn share-gps">
+              <i data-lucide="share-2"></i>
+              <span>Share Location</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 3: First Aid offline quick-guide -->
+    <section id="firstaid-view" class="view-panel">
+      <h2 class="category-title">
+        <i data-lucide="heart-handshake" style="color: var(--color-medical);"></i>
+        First Aid Quick Guide
+      </h2>
+
+      <div class="first-aid-grid">
+
+        <!-- Accordion 1: CPR -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="heart-pulse"></i>1. CPR (Cardiopulmonary Resuscitation)</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Assess:</strong> Check the scene for safety. Tap the person's shoulder and shout <em>"Are
+                    you OK?"</em> to confirm responsiveness.</li>
+                <li><strong>Alert:</strong> If unresponsive, immediately dial <strong>112</strong> (or delegate someone
+                  else to) and obtain an AED if available.</li>
+                <li><strong>Check:</strong> Look for normal breathing (rise and fall of chest) for no more than 10
+                  seconds.</li>
+                <li><strong>Compressions:</strong> Place your hands in the center of the chest. Push hard and fast:
+                  <strong>30 compressions</strong> at 100-120 bpm (staying alive tempo).</li>
+                <li><strong>Breaths:</strong> Tilt head back, pinch nose, and deliver <strong>2 rescue breaths</strong>.
+                  Repeat 30:2 cycle until medical help arrives.</li>
+              </ol>
+              <div class="cpr-metronome-container">
+                <div class="cpr-metronome-header">
+                  <i data-lucide="activity" class="cpr-activity-icon"></i>
+                  <span>CPR Compression Pace Guide (110 BPM)</span>
+                </div>
+                <div class="cpr-metronome-visual">
+                  <div class="cpr-pulse-ring"></div>
+                  <div class="cpr-pulse-core">
+                    <i data-lucide="heart" fill="currentColor"></i>
+                  </div>
+                </div>
+                <div class="cpr-metronome-label">Press hard & fast matching the pulse</div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accordion 2: Choking -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="wind"></i>2. Choking (Heimlich Maneuver)</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Stand Behind:</strong> Position yourself behind the choking person, wrapping your arms
+                  around their midsection.</li>
+                <li><strong>Make a Fist:</strong> Place your fist thumb-side-in just above the navel (belly button) and
+                  below the breastbone.</li>
+                <li><strong>Thrusts:</strong> Grasp your fist with the other hand. Perform rapid, hard <strong>inward
+                    and upward thrusts</strong>.</li>
+                <li><strong>Infants:</strong> If an infant is choking, lay them face down along your forearm. Give
+                  <strong>5 back blows</strong> followed by <strong>5 chest thrusts</strong> using two fingers.</li>
+              </ol>
+              <div class="warning-box">
+                <i data-lucide="alert-octagon"></i>
+                <span>Do NOT perform abdominal thrusts on pregnant women. Wrap arms around their chest instead.</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accordion 3: Severe Bleeding -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="droplet"></i>3. Severe Bleeding Control</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Apply Pressure:</strong> Cover the wound with a sterile gauze or clean cloth. Press firmly
+                  with your hands.</li>
+                <li><strong>Keep Pressing:</strong> Do not release pressure to look at the wound. If blood seeps
+                  through, stack another cloth on top; don't remove the bottom layer.</li>
+                <li><strong>Elevate:</strong> If possible, raise the bleeding limb above the level of the heart to slow
+                  the circulation.</li>
+                <li><strong>Tourniquet:</strong> If bleeding is life-threatening on an arm or leg and pressure fails,
+                  apply a tight tourniquet 2-3 inches above the wound.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accordion 4: Burns -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="flame"></i>4. Thermal Burns Treatment</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Cool Burn:</strong> Hold the burned area under cool running tap water for 10-20 minutes.
+                  Never use ice or freezing water.</li>
+                <li><strong>Protect:</strong> Carefully slide off rings or tight clothing from the vicinity before
+                  swelling starts.</li>
+                <li><strong>Cover:</strong> Wrap the burn loosely with clean cling film or a sterile, non-adherent pad
+                  to block infection.</li>
+                <li><strong>Do Not Pop:</strong> Leave blisters intact. Popping them creates raw open wounds highly
+                  prone to infections.</li>
+              </ol>
+              <div class="warning-box">
+                <i data-lucide="alert-octagon"></i>
+                <span>Avoid applying butter, oils, or toothpaste. They trap heat and contaminate the burn.</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accordion 5: Poisoning -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="skull"></i>5. Poison Ingestion Rescue</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Identify:</strong> Note the toxic substance, product name, quantity, and approximate time of
+                  ingestion.</li>
+                <li><strong>Contact AIIMS:</strong> Call the national toxicology support line at
+                  <strong>011-26589391</strong> or dial 112.</li>
+                <li><strong>Do NOT Induce Vomiting:</strong> Inducing vomiting can cause chemical burns to the esophagus
+                  or lead to lung inhalation.</li>
+                <li><strong>Skin/Eye Contact:</strong> Flush contaminated skin or eyes immediately with clean water for
+                  15-20 minutes.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+        <!-- Accordion 6: Stroke & Heart Attacks -->
+        <article class="first-aid-card">
+          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+            <h3><i data-lucide="activity"></i>6. Stroke & Heart Attack (FAST)</h3>
+            <i data-lucide="chevron-down" class="chevron"></i>
+          </div>
+          <div class="first-aid-body">
+            <div class="first-aid-content">
+              <ol>
+                <li><strong>Heart Attack Signs:</strong> Crushing chest pain/heaviness, radiating pain down left
+                  arm/jaw, severe shortness of breath, and clammy sweating.</li>
+                <li><strong>Stroke FAST Assessment:</strong>
+                  <ul>
+                    <li><strong>F (Face Droop):</strong> Ask the person to smile. Does one side of the face sag?</li>
+                    <li><strong>A (Arm Drift):</strong> Ask them to raise both arms. Does one arm drift downward?</li>
+                    <li><strong>S (Slurred Speech):</strong> Ask them to repeat a simple sentence. Is it slurred or
+                      strange?</li>
+                    <li><strong>T (Time to Call):</strong> Call <strong>112</strong> immediately if they fail any of
+                      these tests.</li>
+                  </ul>
+                </li>
+                <li><strong>Positioning:</strong> Let them sit in a comfortable, reclined posture. Loosen any tight
+                  clothing around the neck. Stay with them constantly.</li>
+              </ol>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+
+
+    <!-- Floating Mobile Bottom Tab Navigation -->
+    <nav class="nav-bar">
+      <button class="nav-tab active" data-tab="directory" aria-label="Numbers Directory tab">
+        <i data-lucide="book-open"></i>
+        <span>Directory</span>
+      </button>
+      <button class="nav-tab" data-tab="sos" aria-label="SOS Alert tab">
+        <i data-lucide="shield-alert"></i>
+        <span>SOS Panel</span>
+      </button>
+      <button class="nav-tab" data-tab="firstaid" aria-label="First Aid Info tab">
+        <i data-lucide="heart-handshake"></i>
+        <span>First Aid</span>
+      </button>
+    </nav>
+
+    <!-- Gemini AI Chatbot — Floating Action Button (Bottom-Right) -->
+    <button id="ai-assistant-btn" class="ai-fab" aria-label="Gemini AI Issues & Recovery Chatbot">
+      <div class="ai-fab-pulse-ring"></div>
+      <div class="ai-fab-inner">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
+        </svg>
+      </div>
+      <span class="ai-fab-label" id="ai-fab-label">Gemini 3</span>
+    </button>
+
+    <!-- ========== GEMINI AI CHATBOT MODAL ========== -->
+    <div id="ai-modal-overlay" class="ai-modal-overlay" role="dialog" aria-modal="true"
+      aria-label="Gemini AI Issues & Recovery Chatbot">
+      <div class="ai-modal-panel">
+
+        <!-- Modal Header -->
+        <div class="ai-modal-header">
+          <div class="ai-header-brand">
+            <div class="ai-header-icon">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
+              </svg>
+            </div>
+            <div>
+              <div class="ai-title-row">
+                <h2 class="ai-modal-title">Gemini AI</h2>
+                <select id="ai-model-select" class="ai-version-select" aria-label="Select Gemini version">
+                  <option value="gemini-3-flash-preview" selected>Gemini 3 Flash</option>
+                  <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                  <option value="gemini-flash-latest">Gemini Flash Latest</option>
+                  <option value="gemini-flash-lite-latest">Gemini Flash-Lite</option>
+                </select>
+              </div>
+              <p class="ai-modal-subtitle">Issues &amp; Recovery Assistant</p>
+            </div>
+          </div>
+          <button id="ai-modal-close" class="ai-close-btn" aria-label="Close Gemini AI">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+
+        <!-- Quick Action Chips -->
+        <div class="ai-chips-row">
+          <button class="ai-chip" data-prompt="I have a severe bleeding wound. What should I do immediately?">🩹 Bleeding</button>
+          <button class="ai-chip" data-prompt="Someone is having a heart attack. What are the steps I should follow?">❤️ Heart Attack</button>
+          <button class="ai-chip" data-prompt="I found some medicine/pills. How do I identify safe usage and warnings?">💊 Medicine</button>
+          <button class="ai-chip" data-prompt="Someone got a burn injury. What immediate care and recovery steps should I follow?">🔥 Burns</button>
+          <button class="ai-chip" data-prompt="Someone sprained or fractured a bone. How should I stabilize it and aid recovery?">🦴 Recovery</button>
+          <button class="ai-chip" data-prompt="Someone is unconscious and not breathing. What do I do?">😵 Unconscious</button>
+          <button class="ai-chip" data-prompt="Someone swallowed poison or a chemical. What should I do?">☠️ Poisoning</button>
+        </div>
+
+        <!-- Camera Scan Section -->
+        <div class="ai-camera-section" id="ai-camera-section">
+          <div class="ai-camera-preview-wrapper" id="ai-camera-wrapper">
+            <video id="ai-camera-feed" autoplay playsinline muted></video>
+            <canvas id="ai-snapshot-canvas" style="display:none;"></canvas>
+            <img id="ai-snapshot-preview"
+              style="display:none; width:100%; border-radius:10px; max-height:200px; object-fit:cover;"
+              alt="Captured image preview" />
+            <div class="ai-camera-hint" id="ai-camera-hint">Point camera at medicine label or injury</div>
+          </div>
+          <div class="ai-camera-controls">
+            <button id="ai-cam-start-btn" class="ai-cam-btn">
+              <i data-lucide="camera"></i>
+              <span>Open Camera</span>
+            </button>
+            <button id="ai-cam-snap-btn" class="ai-cam-btn ai-cam-snap" style="display:none;">
+              <i data-lucide="aperture"></i>
+              <span>Scan &amp; Analyze</span>
+            </button>
+            <button id="ai-cam-stop-btn" class="ai-cam-btn ai-cam-stop" style="display:none;">
+              <i data-lucide="video-off"></i>
+              <span>Stop Camera</span>
+            </button>
+            <button id="ai-cam-upload-btn" class="ai-cam-btn ai-cam-upload">
+              <i data-lucide="image"></i>
+              <span>Upload Image</span>
+            </button>
+            <input type="file" id="ai-image-upload" accept="image/*" capture="environment" style="display:none;">
+          </div>
+        </div>
+
+        <!-- Chat Messages Area -->
+        <div class="ai-chat-messages" id="ai-chat-messages">
+          <div class="ai-message ai-message-bot" id="ai-welcome-msg">
+            <div class="ai-msg-avatar">✦</div>
+            <div class="ai-msg-bubble">
+              <p><strong>Gemini AI — Issues &amp; Recovery</strong></p>
+              <p style="margin-top:0.3rem;">Describe your injury, health issue, medicine, or recovery question and I'll help step by step. Call <strong>112</strong> first for life-threatening emergencies.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Input Area -->
+        <div class="ai-chat-input-area">
+          <textarea id="ai-chat-input" class="ai-chat-input"
+            placeholder="Ask about an issue, injury, or recovery..." rows="1"></textarea>
+          <button id="ai-send-btn" class="ai-send-btn" aria-label="Send message">
+            <i data-lucide="send"></i>
+          </button>
+        </div>
+
+        <!-- AI Disclaimer -->
+        <p class="ai-disclaimer">Informational guidance only — call 112 in emergencies.</p>
+      </div>
+    </div>
+
+    <!-- Animated Action Toast Alert Notification -->
+    <div id="toast" class="toast-msg" role="status">
+      <i data-lucide="check-circle" style="color: var(--color-medical);"></i>
+      <span class="toast-text">Action successful</span>
+    </div>
+
+  </div>
+
+  <!-- Lucide Icons Library and Core Application Script -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>

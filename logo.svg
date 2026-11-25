@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <!-- Minimalist Shield Outline in Crimson Red -->
+  <path d="M50 10 C32 18 18 20 18 38 C18 64 36 84 50 90 C64 84 82 64 82 38 C82 20 68 18 50 10 Z" fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Bold Rescue Cross in Graphite Black -->
+  <g stroke="#09090b" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M36 50 h28"/>
+    <path d="M50 36 v28"/>
+  </g>
+  <!-- Modern Intersecting Pulse Line in Safety Blue & Emerald Green -->
+  <path d="M28 50 h8 l4 -12 l4 24 l4 -16 l4 4 h14" fill="none" stroke="#2563eb" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Pulse Signal Dot -->
+  <circle cx="70" cy="50" r="3.5" fill="#16a34a"/>
+</svg>
