@@ -1,5 +1,5 @@
-// ResqLink India - Application Logic
-// Handles directories, search, siren synthesizers, GPS localizer, and personal contacts.
+// AEGIS – Advanced Emergency Guardian & Intelligent Safety
+// Handles directories, search, siren synthesizers, GPS localizer, and SOS alerts.
 
 // 1. Database of Indian Emergency Numbers
 const EMERGENCY_DIRECTORY = [
@@ -132,11 +132,75 @@ let audioCtx = null;
 let sirenOsc = null;
 let modulator = null;
 let sirenGain = null;
-let gpsData = { lat: null, lng: null };
+let gpsData = { lat: null, lng: null, accuracy: null };
 let gpsWatchId = null;
 
-// Offline email queue (persisted in localStorage)
-const EMAIL_QUEUE_KEY = 'resqlink_sos_queue';
+// Real-Time SOS Session & Deduplication States
+const CLIENT_ID_KEY = 'aegis_client_id';
+const USER_PROFILE_KEY = 'aegis_user_profile';
+let activeParentAlertId = null;
+let initialSosHadLocation = false;
+let lastSentCoords = null;
+let lastLocationUpdateSentTs = 0;
+let lastSosClickTs = 0;
+let sosDispatchInFlight = false;
+let sosDispatchSessionActive = false;
+let queueFlushInFlight = false;
+
+function getOrCreateClientUserId() {
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return 'anonymous-device';
+  }
+}
+
+function getUserProfile() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(USER_PROFILE_KEY) || '{}');
+    return {
+      name: (stored.name || '').trim(),
+      email: (stored.email || '').trim(),
+      phone: (stored.phone || '').trim()
+    };
+  } catch {
+    return { name: '', email: '', phone: '' };
+  }
+}
+
+function initUserProfileFields() {
+  const nameEl = document.getElementById('user-name-input');
+  const emailEl = document.getElementById('user-email-input');
+  const phoneEl = document.getElementById('user-phone-input');
+  if (!nameEl && !emailEl && !phoneEl) return;
+
+  const profile = getUserProfile();
+  if (nameEl) nameEl.value = profile.name;
+  if (emailEl) emailEl.value = profile.email;
+  if (phoneEl) phoneEl.value = profile.phone;
+
+  const save = () => {
+    try {
+      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify({
+        name: nameEl ? nameEl.value.trim() : '',
+        email: emailEl ? emailEl.value.trim() : '',
+        phone: phoneEl ? phoneEl.value.trim() : ''
+      }));
+    } catch { /* ignore */ }
+  };
+
+  [nameEl, emailEl, phoneEl].forEach(el => {
+    if (el) el.addEventListener('input', save);
+  });
+}
+
+// Offline SOS queue (persisted in localStorage)
+const EMAIL_QUEUE_KEY = 'aegis_sos_queue';
 
 function getEmailQueue() {
   try { return JSON.parse(localStorage.getItem(EMAIL_QUEUE_KEY) || '[]'); }
@@ -148,9 +212,24 @@ function saveEmailQueue(queue) {
   catch { /* storage full — ignore */ }
 }
 
-function enqueueEmail(lat, lng, accuracy) {
+function enqueueEmail(lat, lng, accuracy, options = {}) {
   const queue = getEmailQueue();
-  queue.push({ lat, lng, accuracy, timestamp: new Date().toISOString() });
+  const idempotencyKey = options.idempotencyKey || `${getOrCreateClientUserId()}-q-${Date.now()}`;
+  const existingIdx = queue.findIndex((item) => item.idempotencyKey && item.idempotencyKey === idempotencyKey);
+  const entry = {
+    lat,
+    lng,
+    accuracy,
+    idempotencyKey,
+    eventType: options.eventType || 'initial',
+    parentAlertId: options.parentAlertId || null,
+    timestamp: new Date().toISOString()
+  };
+  if (existingIdx >= 0) {
+    queue[existingIdx] = entry;
+  } else {
+    queue.push(entry);
+  }
   saveEmailQueue(queue);
   showQueueBadge();
 }
@@ -168,24 +247,62 @@ function showQueueBadge() {
 }
 
 async function flushEmailQueue() {
+  if (queueFlushInFlight || !navigator.onLine) return;
   const queue = getEmailQueue();
   if (queue.length === 0) return;
-  const remaining = [];
-  for (const item of queue) {
-    const sent = await sendViaBackendSOS(item.lat, item.lng, item.accuracy);
-    if (!sent) remaining.push(item);
+
+  queueFlushInFlight = true;
+  if (emailStatusBadge) {
+    emailStatusBadge.className = 'email-status-badge sending';
+    emailStatusBadge.innerText = 'SENDING ALERT';
   }
-  saveEmailQueue(remaining);
-  showQueueBadge();
-  if (remaining.length === 0 && queue.length > 0) {
-    showToast(`✅ ${queue.length} queued SOS alert(s) delivered!`);
+
+  try {
+    const remaining = [];
+    let sentCount = 0;
+    let lastError = null;
+    for (const item of queue) {
+      const useLat = item.lat || gpsData.lat || null;
+      const useLng = item.lng || gpsData.lng || null;
+      const useAcc = (useLat && useLng) ? (item.accuracy ?? gpsData.accuracy ?? null) : null;
+      const res = await sendViaBackendSOS(useLat, useLng, useAcc, {
+        eventType: item.eventType || 'initial',
+        parentAlertId: item.parentAlertId || null,
+        idempotencyKey: item.idempotencyKey || undefined
+      });
+      if (res.ok) {
+        sentCount += 1;
+      } else {
+        lastError = res.error || lastError;
+        remaining.push(item);
+      }
+    }
+    saveEmailQueue(remaining);
+    showQueueBadge();
+    if (remaining.length === 0 && sentCount > 0) {
+      if (emailStatusBadge) {
+        emailStatusBadge.className = 'email-status-badge sent';
+        emailStatusBadge.innerText = 'EMAIL ACCEPTED';
+      }
+      showToast(`EMAIL ACCEPTED (${sentCount} queued alert(s))`);
+    } else if (remaining.length > 0) {
+      if (emailStatusBadge) {
+        emailStatusBadge.className = 'email-status-badge error';
+        emailStatusBadge.innerText = 'ALERT FAILED – RETRY';
+      }
+      if (lastError) {
+        showToast(`ALERT FAILED – RETRY (${lastError})`);
+      }
+    }
+  } finally {
+    queueFlushInFlight = false;
   }
 }
 
 // ── GPS Persistence (survives page refresh, works 100% offline) ───────────────
 // Device GPS chip uses satellite signals — ZERO internet required.
 // We cache every fix in localStorage so it's instantly available on SOS press.
-const GPS_STORE_KEY = 'resqlink_last_gps';
+const GPS_STORE_KEY = 'aegis_last_gps';
 
 function persistGPS(lat, lng, accuracy) {
   try {
@@ -378,9 +495,9 @@ navTabs.forEach(tab => {
       }
     });
 
-    // Lazy load specific view triggers
+    // Lazy load GPS only if permission was already granted (never prompt unexpectedly)
     if (target === 'sos') {
-      fetchLocation();
+      fetchLocation({ allowPrompt: false });
     }
   });
 });
@@ -449,100 +566,144 @@ function stopSirenAlert() {
   }
 }
 
-// 6. Automatic Background SOS Dispatcher (email kept hidden on server in .env; no Outlook popup)
-async function pollSOSJobStatus(jobId, maxWaitMs = 90000) {
-  const deadline = Date.now() + maxWaitMs;
-  while (Date.now() < deadline) {
-    await new Promise(r => setTimeout(r, 2000));
-    try {
-      const res = await fetch(`/api/sos-status?id=${encodeURIComponent(jobId)}`);
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data.status === 'sent') return true;
-      if (data.status === 'failed' || data.status === 'unknown') return false;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-async function sendViaBackendSOS(lat, lng, accuracy = null) {
-  const mapLink = (lat && lng)
-    ? `https://maps.google.com/?q=${lat},${lng}`
-    : 'Location unavailable';
-  const accuracyStr = accuracy ? `±${Math.round(accuracy)}m` : 'N/A';
-  const timestamp = new Date().toLocaleString('en-IN');
-  const smsSummary = `🚨 SOS ALERT! Need immediate help. Map: ${mapLink} | Lat: ${lat || 'N/A'}, Lng: ${lng || 'N/A'} (${accuracyStr}) | Time: ${timestamp}`;
-
+// 6. Real-Time Backend SOS Email Notification Dispatcher
+async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
+  const eventType = options.eventType || 'initial';
   const payload = {
-    sms_summary: smsSummary,
-    latitude: lat || 'N/A',
-    longitude: lng || 'N/A',
-    gps_accuracy: accuracyStr,
-    google_maps_url: mapLink,
-    alert_timestamp: timestamp
+    eventType,
+    clientUserId: getOrCreateClientUserId(),
+    idempotencyKey: options.idempotencyKey || undefined,
+    parentAlertId: options.parentAlertId || undefined,
+    user: getUserProfile(),
+    location: {
+      latitude: lat,
+      longitude: lng,
+      accuracy
+    },
+    timestamp: new Date().toISOString()
   };
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
   try {
     const response = await fetch('/api/sos-alert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      keepalive: true,
+      signal: controller.signal
     });
 
-    if (!response.ok) return false;
     const data = await response.json().catch(() => ({}));
-    if (data.accepted && data.jobId) {
-      return await pollSOSJobStatus(data.jobId);
+    if (response.ok && data.ok && data.status === 'accepted_by_provider') {
+      return {
+        ok: true,
+        status: data.status,
+        alertId: data.alertId,
+        provider: data.provider || 'unknown',
+        duplicate: Boolean(data.duplicate),
+        locationAttached: Boolean(data.locationAttached)
+      };
     }
+    return {
+      ok: false,
+      status: data.status || 'provider_error',
+      alertId: data.alertId || null,
+      error: data.error || `Server error (${response.status})`,
+      retryable: response.status >= 500 || response.status === 429
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 'network_error',
+      error: err.name === 'AbortError' ? 'Request timed out' : 'Network unavailable',
+      retryable: true
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendEmailSOSAlert(lat, lng, accuracy = null, options = {}) {
+  const isUpdate = options.eventType === 'location_update';
+  if (emailStatusBadge) {
+    emailStatusBadge.className = 'email-status-badge sending';
+    emailStatusBadge.innerText = isUpdate ? 'UPDATING LOCATION...' : 'SENDING ALERT';
+  }
+
+  if (!navigator.onLine) {
+    enqueueEmail(lat, lng, accuracy, options);
+    if (emailStatusBadge) {
+      emailStatusBadge.className = 'email-status-badge sending';
+      emailStatusBadge.innerText = 'OFFLINE – QUEUED';
+    }
+    showToast('Offline: SOS alert queued for automatic dispatch on reconnect.');
     return false;
+  }
+
+  if (!isUpdate) {
+    showToast('SOS ACTIVATED • SENDING ALERT...');
+  }
+
+  const result = await sendViaBackendSOS(lat, lng, accuracy, options);
+  if (result.ok) {
+    if (!isUpdate) {
+      activeParentAlertId = result.alertId;
+      initialSosHadLocation = Boolean(result.locationAttached);
+      if (lat && lng) {
+        lastSentCoords = { lat: Number(lat), lng: Number(lng) };
+        lastLocationUpdateSentTs = Date.now();
+      }
+    } else if (lat && lng) {
+      lastSentCoords = { lat: Number(lat), lng: Number(lng) };
+      lastLocationUpdateSentTs = Date.now();
+      initialSosHadLocation = true;
+    }
+
+    if (emailStatusBadge) {
+      emailStatusBadge.className = 'email-status-badge sent';
+      emailStatusBadge.innerText = 'EMAIL ACCEPTED';
+    }
+    const providerNote = result.provider === 'formsubmit'
+      ? ' (via FormSubmit)'
+      : '';
+    showToast(
+      (result.locationAttached
+        ? `EMAIL ACCEPTED • LOCATION ATTACHED (${result.alertId})`
+        : `EMAIL ACCEPTED (${result.alertId})`) + providerNote
+    );
+    return true;
+  }
+
+  if (result.retryable) {
+    enqueueEmail(lat, lng, accuracy, options);
+  }
+  if (emailStatusBadge) {
+    emailStatusBadge.className = 'email-status-badge error';
+    emailStatusBadge.innerText = 'ALERT FAILED – RETRY';
+  }
+  showToast(`ALERT FAILED – RETRY (${result.error})`);
+  return false;
+}
+
+// 7. Instant Zero-Delay SOS Panic Handler (Never forces browser permission popup)
+async function isGeolocationGranted() {
+  if (!navigator.geolocation) return false;
+  if (!navigator.permissions || !navigator.permissions.query) return false;
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    return status.state === 'granted';
   } catch {
     return false;
   }
 }
 
-async function sendEmailSOSAlert(lat, lng, accuracy = null) {
-  if (emailStatusBadge) {
-    emailStatusBadge.className = 'email-status-badge sending';
-    emailStatusBadge.innerText = 'Dispatching...';
-  }
-
-  if (navigator.onLine) {
-    showToast('🚀 SOS alert dispatching in background...');
-    const sent = await sendViaBackendSOS(lat, lng, accuracy);
-    if (sent) {
-      if (emailStatusBadge) {
-        emailStatusBadge.className = 'email-status-badge sent';
-        emailStatusBadge.innerText = 'Sent!';
-      }
-      showToast('✅ Emergency SOS alert delivered automatically!');
-      return true;
-    }
-    enqueueEmail(lat, lng, accuracy);
-    if (emailStatusBadge) {
-      emailStatusBadge.className = 'email-status-badge error';
-      emailStatusBadge.innerText = 'Queued — Retrying';
-    }
-    showToast('⚠️ Dispatch delayed. Queued for automatic retry.');
-    return false;
-  } else {
-    enqueueEmail(lat, lng, accuracy);
-    if (emailStatusBadge) {
-      emailStatusBadge.className = 'email-status-badge sending';
-      emailStatusBadge.innerText = 'Offline — Queued';
-    }
-    showToast('📵 Offline: SOS queued and will send automatically when online.');
-    return false;
-  }
-}
-
-// 7. Instant Zero-Delay SOS Panic Handler
-function prewarmGPS() {
+async function prewarmGPS() {
   const cached = loadPersistedGPS();
   if (cached) {
     gpsData.lat = cached.lat;
     gpsData.lng = cached.lng;
+    gpsData.accuracy = cached.accuracy || null;
     if (latDisplay && lngDisplay) {
       latDisplay.innerText = cached.lat;
       lngDisplay.innerText = cached.lng;
@@ -553,9 +714,9 @@ function prewarmGPS() {
     }
   }
 
-  if (!navigator.geolocation) return;
+  // Only query browser GPS silently if permission is ALREADY granted (zero popup!)
+  if (!(await isGeolocationGranted())) return;
 
-  // Fast network/cell fix first so coordinates are ready before SOS is pressed
   navigator.geolocation.getCurrentPosition(
     (pos) => updateLocationDisplay(pos),
     () => {},
@@ -563,10 +724,14 @@ function prewarmGPS() {
   );
 }
 
-function triggerEmailWithLiveGPS() {
+async function triggerEmailWithLiveGPS(idempotencyKey = null) {
+  if (sosDispatchInFlight) return;
+  sosDispatchInFlight = true;
+  const finish = (promise) => Promise.resolve(promise).finally(() => { sosDispatchInFlight = false; });
+
   // Fast dispatch: use live or cached GPS immediately (0ms wait)
   if (gpsData.lat && gpsData.lng) {
-    sendEmailSOSAlert(gpsData.lat, gpsData.lng);
+    finish(sendEmailSOSAlert(gpsData.lat, gpsData.lng, gpsData.accuracy, { idempotencyKey }));
     return;
   }
 
@@ -574,32 +739,46 @@ function triggerEmailWithLiveGPS() {
   if (cached) {
     gpsData.lat = cached.lat;
     gpsData.lng = cached.lng;
-    sendEmailSOSAlert(cached.lat, cached.lng, cached.accuracy);
+    gpsData.accuracy = cached.accuracy || null;
+    finish(sendEmailSOSAlert(cached.lat, cached.lng, cached.accuracy, { idempotencyKey }));
     return;
   }
 
-  // No cached GPS yet: try a quick 1s coarse fix, then send immediately
-  if (navigator.geolocation) {
-    if (emailStatusBadge) {
-      emailStatusBadge.className = 'email-status-badge sending';
-      emailStatusBadge.innerText = 'Locating...';
-    }
+  // Never ask for permission on SOS click — only read GPS if already granted; otherwise send SOS immediately
+  if (await isGeolocationGranted()) {
+    let dispatched = false;
+    const quickTimer = setTimeout(() => {
+      if (!dispatched) {
+        dispatched = true;
+        finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
+      }
+    }, 400);
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         updateLocationDisplay(pos);
-        sendEmailSOSAlert(
-          pos.coords.latitude.toFixed(6),
-          pos.coords.longitude.toFixed(6),
-          pos.coords.accuracy
-        );
+        if (!dispatched) {
+          dispatched = true;
+          clearTimeout(quickTimer);
+          finish(sendEmailSOSAlert(
+            pos.coords.latitude.toFixed(6),
+            pos.coords.longitude.toFixed(6),
+            pos.coords.accuracy,
+            { idempotencyKey }
+          ));
+        }
       },
       () => {
-        sendEmailSOSAlert(null, null);
+        if (!dispatched) {
+          dispatched = true;
+          clearTimeout(quickTimer);
+          finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
+        }
       },
-      { enableHighAccuracy: false, timeout: 1000, maximumAge: 180000 }
+      { enableHighAccuracy: false, timeout: 400, maximumAge: 180000 }
     );
   } else {
-    sendEmailSOSAlert(null, null);
+    finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
   }
 }
 
@@ -607,27 +786,38 @@ function toggleSOS() {
   const container = document.getElementById('sos-view').querySelector('.sos-container');
 
   if (!isSirenActive && !isStrobeActive && !isEmailActive) {
-    // Turning SOS ON
+    const now = Date.now();
+    if (now - lastSosClickTs < 2500) {
+      return; // protect against accidental double-tap
+    }
+    lastSosClickTs = now;
+    const idempotencyKey = `${getOrCreateClientUserId()}-${now}`;
+
+    // Turning SOS ON — trigger alert dispatch immediately
     isSirenActive = sirenToggle.checked;
     isStrobeActive = strobeToggle.checked;
     isEmailActive = true;
+    sosDispatchSessionActive = true;
+    activeParentAlertId = null;
+    initialSosHadLocation = false;
+    lastSentCoords = null;
+    lastLocationUpdateSentTs = 0;
 
     container.classList.add('active');
     if (tickerBanner) tickerBanner.classList.add('active');
-    sosTitleText.innerText = "EMERGENCY PANIC ACTIVE";
-    sosSubText.innerText = "SOS sent! Tap button again to stop.";
+    sosTitleText.innerText = "SOS ACTIVATED";
+    sosSubText.innerText = "Emergency alert triggered. Tap button again to stop.";
     sosBtn.querySelector('p').innerText = "STOP";
 
+    triggerEmailWithLiveGPS(idempotencyKey);
+    startWatchingLocation();
+
     if (isSirenActive) {
-      startSirenAlert();
+      try { startSirenAlert(); } catch (err) { console.warn('Audio error:', err); }
     }
     if (isStrobeActive) {
       strobeOverlay.classList.add('active');
     }
-
-    // Start real-time GPS tracking & send fast SOS alert automatically
-    startWatchingLocation();
-    triggerEmailWithLiveGPS();
 
   } else {
     // Turning SOS OFF
@@ -647,6 +837,9 @@ function toggleSOS() {
     isSirenActive = false;
     isStrobeActive = false;
     isEmailActive = false;
+    sosDispatchSessionActive = false;
+    activeParentAlertId = null;
+    lastSentCoords = null;
 
     stopWatchingLocation();
 
@@ -688,7 +881,26 @@ strobeToggle.addEventListener('change', () => {
 sosBtn.addEventListener('click', toggleSOS);
 
 // 7. Geolocation Tracker
-function fetchLocation() {
+async function fetchLocation({ allowPrompt = false } = {}) {
+  if (!allowPrompt && !(await isGeolocationGranted())) {
+    const cached = loadPersistedGPS();
+    if (cached) {
+      gpsData.lat = cached.lat;
+      gpsData.lng = cached.lng;
+      gpsData.accuracy = cached.accuracy || null;
+      latDisplay.innerText = cached.lat;
+      lngDisplay.innerText = cached.lng;
+    } else if (!gpsData.lat) {
+      latDisplay.innerText = "Tap refresh for GPS";
+      lngDisplay.innerText = "Optional";
+      const sosLiveGpsText = document.getElementById('sos-live-gps-text');
+      if (sosLiveGpsText) {
+        sosLiveGpsText.innerText = 'GPS: Optional (SOS ready)';
+      }
+    }
+    return;
+  }
+
   if (!gpsData.lat || !gpsData.lng) {
     latDisplay.innerText = "Locating...";
     lngDisplay.innerText = "Locating...";
@@ -740,9 +952,19 @@ function fetchLocation() {
   );
 }
 
+function haversineMeters(a, b) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
 function updateLocationDisplay(position) {
   gpsData.lat = position.coords.latitude.toFixed(6);
   gpsData.lng = position.coords.longitude.toFixed(6);
+  gpsData.accuracy = position.coords.accuracy;
 
   // ✅ Persist every GPS fix to localStorage — survives offline/refresh
   persistGPS(gpsData.lat, gpsData.lng, position.coords.accuracy);
@@ -762,10 +984,24 @@ function updateLocationDisplay(position) {
   if (sosBtnSubtext && sosContainer && sosContainer.classList.contains('active')) {
     sosBtnSubtext.innerText = `📍 ${gpsData.lat}, ${gpsData.lng}`;
   }
+
+  // Send follow-up location update if initial SOS had no GPS or user moved > 50m while SOS is active
+  if ((isEmailActive || sosDispatchSessionActive) && navigator.onLine && !sosDispatchInFlight) {
+    const newCoords = { lat: Number(gpsData.lat), lng: Number(gpsData.lng) };
+    const needInitialLoc = !initialSosHadLocation && activeParentAlertId;
+    const movedEnough = lastSentCoords && haversineMeters(lastSentCoords, newCoords) > 50 && (Date.now() - lastLocationUpdateSentTs > 15000);
+    if (needInitialLoc || movedEnough) {
+      sendEmailSOSAlert(gpsData.lat, gpsData.lng, gpsData.accuracy, {
+        eventType: 'location_update',
+        parentAlertId: activeParentAlertId
+      });
+    }
+  }
 }
 
-function startWatchingLocation() {
+async function startWatchingLocation() {
   if (!navigator.geolocation) return;
+  if (!(await isGeolocationGranted())) return;
 
   stopWatchingLocation(); // Clear any existing watcher
 
@@ -846,7 +1082,7 @@ function shareLocation() {
 
 copyGpsBtn.addEventListener('click', copyLocation);
 shareGpsBtn.addEventListener('click', shareLocation);
-refreshGpsBtn.addEventListener('click', fetchLocation);
+refreshGpsBtn.addEventListener('click', () => fetchLocation({ allowPrompt: true }));
 
 
 // 9. First Aid FAQ Accordion logic
@@ -888,6 +1124,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderDirectory(EMERGENCY_DIRECTORY);
   updateOnlineStatus();
   showQueueBadge();
+  initUserProfileFields();
   prewarmGPS();
   searchInput.addEventListener('input', handleSearch);
 
@@ -902,7 +1139,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (sendEmailBtn) {
     sendEmailBtn.addEventListener('click', () => {
-      triggerEmailWithLiveGPS();
+      const now = Date.now();
+      if (now - lastSosClickTs < 2500) return;
+      lastSosClickTs = now;
+      sosDispatchSessionActive = true;
+      activeParentAlertId = null;
+      initialSosHadLocation = false;
+      triggerEmailWithLiveGPS(`${getOrCreateClientUserId()}-btn-${now}`);
+      startWatchingLocation();
     });
   }
 
@@ -947,7 +1191,7 @@ if (pwaInstallBtn) {
 }
 
 window.addEventListener('appinstalled', (evt) => {
-  console.log('ResqLink was installed.');
+  console.log('AEGIS was installed.');
   if (pwaInstallBtn) {
     pwaInstallBtn.style.display = 'none';
   }
@@ -963,7 +1207,7 @@ const AI_PROXY_ENDPOINT = '/api/gemini';
 const AI_DEFAULT_MODEL = 'gemini-3-flash-preview';
 
 // Strict system prompt for issues & recovery only
-const AI_SYSTEM_CONTEXT = `You are ResqLink Gemini AI — a specialized assistant for solving problems related to issues, emergencies, injuries, health/medical concerns, medicines, safety crises, disaster response, and recovery.
+const AI_SYSTEM_CONTEXT = `You are AEGIS Gemini AI — a specialized assistant for solving problems related to issues, emergencies, injuries, health/medical concerns, medicines, safety crises, disaster response, and recovery.
 
 STRICT TOPIC RULE:
 - ONLY answer questions or analyze images related to: emergencies, personal/safety issues, injuries, first aid, medical/health problems, medicines, mental distress, disasters, and physical/medical/crisis recovery.

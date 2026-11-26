@@ -1,6 +1,6 @@
 /* 
-   ResqLink India - Premium CSS Stylesheet
-   Designed for visual excellence, modern glassmorphism, responsive ergonomics, and micro-animations.
+   AEGIS – Advanced Emergency Guardian & Intelligent Safety
+   Light 3D Glassmorphism Stylesheet
 */
 
 :root {
@@ -64,7 +64,6 @@ body {
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
-  perspective: 1400px;
 }
 
 /* 3D Light Floating Backdrop Spheres */
@@ -151,7 +150,6 @@ h1, h2, h3, h4, h5 {
   display: flex;
   flex-direction: column;
   flex-grow: 1;
-  transform-style: preserve-3d;
 }
 
 /* Header Aesthetics */
@@ -171,7 +169,23 @@ header {
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.7rem;
+}
+
+.brand-logo {
+  width: 2.85rem;
+  height: 2.85rem;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 2px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
+  flex-shrink: 0;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
 }
 
 .brand i {
@@ -181,12 +195,29 @@ header {
 }
 
 .brand h1 {
-  font-size: 1.5rem;
+  font-size: 1.48rem;
+  line-height: 1.1;
+  letter-spacing: 0.03em;
   color: var(--color-text-main);
 }
 
 .brand span {
   color: var(--color-sos);
+}
+
+.brand-tagline {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-safety);
+  letter-spacing: 0.02em;
+}
+
+.brand-vision {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-align: center;
+  margin-top: -0.35rem;
 }
 
 .connection-pill {
@@ -257,19 +288,19 @@ header {
   pointer-events: none;
 }
 
-/* Floating Sleek 3D Navigation Dock */
+/* Floating Sleek 3D Navigation Dock (Fixed at Bottom) */
 .nav-bar {
   position: fixed;
-  bottom: 1.25rem;
+  bottom: 1.15rem;
   left: 50%;
-  transform: translateX(-50%) translateZ(30px);
+  transform: translateX(-50%);
   width: calc(100% - 2rem);
   max-width: 520px;
   height: 4.1rem;
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(203, 213, 225, 0.85);
+  border: 1px solid rgba(203, 213, 225, 0.9);
   border-radius: 22px;
   display: flex;
   justify-content: space-around;
@@ -277,8 +308,8 @@ header {
   padding: 0.35rem 0.5rem;
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 12px 32px rgba(15, 23, 42, 0.12);
-  z-index: 100;
+    0 12px 32px rgba(15, 23, 42, 0.14);
+  z-index: 1000;
 }
 
 .nav-tab {
@@ -671,6 +702,7 @@ header {
 }
 
 .sos-btn {
+  position: relative;
   width: 138px;
   height: 138px;
   border-radius: 50%;
@@ -692,8 +724,12 @@ header {
   justify-content: center;
   cursor: pointer;
   user-select: none;
-  z-index: 10;
+  z-index: 20;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sos-btn * {
+  pointer-events: none;
 }
 
 .sos-btn:hover {
@@ -981,6 +1017,41 @@ input:checked + .slider:before {
   align-items: center;
   justify-content: center;
   text-align: center;
+}
+
+.sos-profile-details {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.sos-profile-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--color-text-main);
+  user-select: none;
+}
+
+.sos-profile-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+.sos-profile-input {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid #dbe4f0;
+  background: #ffffff;
+  color: var(--color-text-main);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+}
+
+.sos-profile-input:focus {
+  outline: none;
+  border-color: #60a5fa;
 }
 
 .location-header {

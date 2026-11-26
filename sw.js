@@ -1,6 +1,6 @@
-// ResqLink India — Service Worker v17
+// AEGIS — Service Worker v22
 // Offline-first strategy: Cache → Network → Fallback
-const CACHE_NAME = 'resqindia-v17';
+const CACHE_NAME = 'aegis-v23';
 
 const CORE_ASSETS = [
   './',
@@ -8,7 +8,7 @@ const CORE_ASSETS = [
   './style.css',
   './app.js',
   './manifest.json',
-  './logo.svg',
+  './logo.png',
   './offline.html'
 ];
 

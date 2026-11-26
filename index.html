@@ -5,14 +5,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
-    content="ResqLink India - Integrated emergency directory, SOS panic alert, first-aid instructions, and personal emergency tools for India. Offline first and installable.">
+    content="AEGIS – Advanced Emergency Guardian & Intelligent Safety. Your Safety. Our Priority. A smarter shield for everyone, everywhere.">
   <meta name="theme-color" content="#f4f8ff">
-  <title>ResqLink India - Emergency Hub & SOS</title>
+  <title>AEGIS – Advanced Emergency Guardian &amp; Intelligent Safety</title>
 
   <!-- Web App Manifest for PWA Setup -->
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/svg+xml" href="logo.svg">
-  <link rel="apple-touch-icon" href="logo.svg">
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="apple-touch-icon" href="logo.png">
 
   <!-- Google Fonts Outfit & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -44,9 +44,11 @@
     <header>
       <div class="brand-wrapper">
         <div class="brand">
-          <img src="logo.svg" alt="ResqLink Logo"
-            style="width: 2.2rem; height: 2.2rem; filter: drop-shadow(0 0 5px var(--color-sos-glow));">
-          <h1>Resq<span>Link</span> India</h1>
+          <img src="logo.png" alt="AEGIS Logo" class="brand-logo">
+          <div class="brand-text">
+            <h1>AEG<span>i</span>S</h1>
+            <p class="brand-tagline">Your Safety. Our Priority.</p>
+          </div>
         </div>
         <div style="display: flex; gap: 0.5rem; align-items: center;">
           <button id="pwa-install-btn" class="connection-pill"
@@ -67,6 +69,7 @@
         <input type="text" id="search-input" class="search-input"
           placeholder="Search police, fire, ambulance, 112, cyber crime...">
       </div>
+      <p class="brand-vision">A smarter shield for everyone, everywhere.</p>
     </header>
 
     <!-- Emergency Ticker Banner (active when SOS is triggered) -->
@@ -199,6 +202,15 @@
             <p class="email-recipient-line">
               Recipient: <strong>Protected Emergency Contact</strong>
             </p>
+
+            <details class="sos-profile-details">
+              <summary>Your Details (Optional)</summary>
+              <div class="sos-profile-fields">
+                <input type="text" id="user-name-input" class="sos-profile-input" placeholder="Your Name" autocomplete="name">
+                <input type="email" id="user-email-input" class="sos-profile-input" placeholder="Your Email" autocomplete="email">
+                <input type="tel" id="user-phone-input" class="sos-profile-input" placeholder="Your Phone Number" autocomplete="tel">
+              </div>
+            </details>
 
             <div style="display: flex; gap: 0.5rem; flex-direction: column; margin-top: auto;">
               <button id="send-email-btn" class="location-btn email-send-btn" style="width: 100%;">
@@ -423,139 +435,137 @@
       </div>
     </section>
 
+  </div>
 
-
-    <!-- Floating Mobile Bottom Tab Navigation -->
-    <nav class="nav-bar">
-      <button class="nav-tab active" data-tab="directory" aria-label="Numbers Directory tab">
-        <i data-lucide="book-open"></i>
-        <span>Directory</span>
-      </button>
-      <button class="nav-tab" data-tab="sos" aria-label="SOS Alert tab">
-        <i data-lucide="shield-alert"></i>
-        <span>SOS Panel</span>
-      </button>
-      <button class="nav-tab" data-tab="firstaid" aria-label="First Aid Info tab">
-        <i data-lucide="heart-handshake"></i>
-        <span>First Aid</span>
-      </button>
-    </nav>
-
-    <!-- Gemini AI Chatbot — Floating Action Button (Bottom-Right) -->
-    <button id="ai-assistant-btn" class="ai-fab" aria-label="Gemini AI Issues & Recovery Chatbot">
-      <div class="ai-fab-pulse-ring"></div>
-      <div class="ai-fab-inner">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
-        </svg>
-      </div>
-      <span class="ai-fab-label" id="ai-fab-label">Gemini 3</span>
+  <!-- Fixed Bottom Navigation Bar -->
+  <nav class="nav-bar">
+    <button class="nav-tab active" data-tab="directory" aria-label="Numbers Directory tab">
+      <i data-lucide="book-open"></i>
+      <span>Directory</span>
     </button>
+    <button class="nav-tab" data-tab="sos" aria-label="SOS Alert tab">
+      <i data-lucide="shield-alert"></i>
+      <span>SOS Panel</span>
+    </button>
+    <button class="nav-tab" data-tab="firstaid" aria-label="First Aid Info tab">
+      <i data-lucide="heart-handshake"></i>
+      <span>First Aid</span>
+    </button>
+  </nav>
 
-    <!-- ========== GEMINI AI CHATBOT MODAL ========== -->
-    <div id="ai-modal-overlay" class="ai-modal-overlay" role="dialog" aria-modal="true"
-      aria-label="Gemini AI Issues & Recovery Chatbot">
-      <div class="ai-modal-panel">
+  <!-- Gemini AI Chatbot — Floating Action Button (Bottom-Right) -->
+  <button id="ai-assistant-btn" class="ai-fab" aria-label="Gemini AI Issues & Recovery Chatbot">
+    <div class="ai-fab-pulse-ring"></div>
+    <div class="ai-fab-inner">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
+      </svg>
+    </div>
+    <span class="ai-fab-label" id="ai-fab-label">Gemini 3</span>
+  </button>
 
-        <!-- Modal Header -->
-        <div class="ai-modal-header">
-          <div class="ai-header-brand">
-            <div class="ai-header-icon">
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
-              </svg>
+  <!-- ========== GEMINI AI CHATBOT MODAL ========== -->
+  <div id="ai-modal-overlay" class="ai-modal-overlay" role="dialog" aria-modal="true"
+    aria-label="Gemini AI Issues & Recovery Chatbot">
+    <div class="ai-modal-panel">
+
+      <!-- Modal Header -->
+      <div class="ai-modal-header">
+        <div class="ai-header-brand">
+          <div class="ai-header-icon">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2C12.7 7.2 16.8 11.3 22 12C16.8 12.7 12.7 16.8 12 22C11.3 16.8 7.2 12.7 2 12C7.2 11.3 11.3 7.2 12 2Z" />
+            </svg>
+          </div>
+          <div>
+            <div class="ai-title-row">
+              <h2 class="ai-modal-title">Gemini AI</h2>
+              <select id="ai-model-select" class="ai-version-select" aria-label="Select Gemini version">
+                <option value="gemini-3-flash-preview" selected>Gemini 3 Flash</option>
+                <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                <option value="gemini-flash-latest">Gemini Flash Latest</option>
+                <option value="gemini-flash-lite-latest">Gemini Flash-Lite</option>
+              </select>
             </div>
-            <div>
-              <div class="ai-title-row">
-                <h2 class="ai-modal-title">Gemini AI</h2>
-                <select id="ai-model-select" class="ai-version-select" aria-label="Select Gemini version">
-                  <option value="gemini-3-flash-preview" selected>Gemini 3 Flash</option>
-                  <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
-                  <option value="gemini-flash-latest">Gemini Flash Latest</option>
-                  <option value="gemini-flash-lite-latest">Gemini Flash-Lite</option>
-                </select>
-              </div>
-              <p class="ai-modal-subtitle">Issues &amp; Recovery Assistant</p>
-            </div>
-          </div>
-          <button id="ai-modal-close" class="ai-close-btn" aria-label="Close Gemini AI">
-            <i data-lucide="x"></i>
-          </button>
-        </div>
-
-        <!-- Quick Action Chips -->
-        <div class="ai-chips-row">
-          <button class="ai-chip" data-prompt="I have a severe bleeding wound. What should I do immediately?">🩹 Bleeding</button>
-          <button class="ai-chip" data-prompt="Someone is having a heart attack. What are the steps I should follow?">❤️ Heart Attack</button>
-          <button class="ai-chip" data-prompt="I found some medicine/pills. How do I identify safe usage and warnings?">💊 Medicine</button>
-          <button class="ai-chip" data-prompt="Someone got a burn injury. What immediate care and recovery steps should I follow?">🔥 Burns</button>
-          <button class="ai-chip" data-prompt="Someone sprained or fractured a bone. How should I stabilize it and aid recovery?">🦴 Recovery</button>
-          <button class="ai-chip" data-prompt="Someone is unconscious and not breathing. What do I do?">😵 Unconscious</button>
-          <button class="ai-chip" data-prompt="Someone swallowed poison or a chemical. What should I do?">☠️ Poisoning</button>
-        </div>
-
-        <!-- Camera Scan Section -->
-        <div class="ai-camera-section" id="ai-camera-section">
-          <div class="ai-camera-preview-wrapper" id="ai-camera-wrapper">
-            <video id="ai-camera-feed" autoplay playsinline muted></video>
-            <canvas id="ai-snapshot-canvas" style="display:none;"></canvas>
-            <img id="ai-snapshot-preview"
-              style="display:none; width:100%; border-radius:10px; max-height:200px; object-fit:cover;"
-              alt="Captured image preview" />
-            <div class="ai-camera-hint" id="ai-camera-hint">Point camera at medicine label or injury</div>
-          </div>
-          <div class="ai-camera-controls">
-            <button id="ai-cam-start-btn" class="ai-cam-btn">
-              <i data-lucide="camera"></i>
-              <span>Open Camera</span>
-            </button>
-            <button id="ai-cam-snap-btn" class="ai-cam-btn ai-cam-snap" style="display:none;">
-              <i data-lucide="aperture"></i>
-              <span>Scan &amp; Analyze</span>
-            </button>
-            <button id="ai-cam-stop-btn" class="ai-cam-btn ai-cam-stop" style="display:none;">
-              <i data-lucide="video-off"></i>
-              <span>Stop Camera</span>
-            </button>
-            <button id="ai-cam-upload-btn" class="ai-cam-btn ai-cam-upload">
-              <i data-lucide="image"></i>
-              <span>Upload Image</span>
-            </button>
-            <input type="file" id="ai-image-upload" accept="image/*" capture="environment" style="display:none;">
+            <p class="ai-modal-subtitle">Issues &amp; Recovery Assistant</p>
           </div>
         </div>
-
-        <!-- Chat Messages Area -->
-        <div class="ai-chat-messages" id="ai-chat-messages">
-          <div class="ai-message ai-message-bot" id="ai-welcome-msg">
-            <div class="ai-msg-avatar">✦</div>
-            <div class="ai-msg-bubble">
-              <p><strong>Gemini AI — Issues &amp; Recovery</strong></p>
-              <p style="margin-top:0.3rem;">Describe your injury, health issue, medicine, or recovery question and I'll help step by step. Call <strong>112</strong> first for life-threatening emergencies.</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Chat Input Area -->
-        <div class="ai-chat-input-area">
-          <textarea id="ai-chat-input" class="ai-chat-input"
-            placeholder="Ask about an issue, injury, or recovery..." rows="1"></textarea>
-          <button id="ai-send-btn" class="ai-send-btn" aria-label="Send message">
-            <i data-lucide="send"></i>
-          </button>
-        </div>
-
-        <!-- AI Disclaimer -->
-        <p class="ai-disclaimer">Informational guidance only — call 112 in emergencies.</p>
+        <button id="ai-modal-close" class="ai-close-btn" aria-label="Close Gemini AI">
+          <i data-lucide="x"></i>
+        </button>
       </div>
-    </div>
 
-    <!-- Animated Action Toast Alert Notification -->
-    <div id="toast" class="toast-msg" role="status">
-      <i data-lucide="check-circle" style="color: var(--color-medical);"></i>
-      <span class="toast-text">Action successful</span>
-    </div>
+      <!-- Quick Action Chips -->
+      <div class="ai-chips-row">
+        <button class="ai-chip" data-prompt="I have a severe bleeding wound. What should I do immediately?">🩹 Bleeding</button>
+        <button class="ai-chip" data-prompt="Someone is having a heart attack. What are the steps I should follow?">❤️ Heart Attack</button>
+        <button class="ai-chip" data-prompt="I found some medicine/pills. How do I identify safe usage and warnings?">💊 Medicine</button>
+        <button class="ai-chip" data-prompt="Someone got a burn injury. What immediate care and recovery steps should I follow?">🔥 Burns</button>
+        <button class="ai-chip" data-prompt="Someone sprained or fractured a bone. How should I stabilize it and aid recovery?">🦴 Recovery</button>
+        <button class="ai-chip" data-prompt="Someone is unconscious and not breathing. What do I do?">😵 Unconscious</button>
+        <button class="ai-chip" data-prompt="Someone swallowed poison or a chemical. What should I do?">☠️ Poisoning</button>
+      </div>
 
+      <!-- Camera Scan Section -->
+      <div class="ai-camera-section" id="ai-camera-section">
+        <div class="ai-camera-preview-wrapper" id="ai-camera-wrapper">
+          <video id="ai-camera-feed" autoplay playsinline muted></video>
+          <canvas id="ai-snapshot-canvas" style="display:none;"></canvas>
+          <img id="ai-snapshot-preview"
+            style="display:none; width:100%; border-radius:10px; max-height:200px; object-fit:cover;"
+            alt="Captured image preview" />
+          <div class="ai-camera-hint" id="ai-camera-hint">Point camera at medicine label or injury</div>
+        </div>
+        <div class="ai-camera-controls">
+          <button id="ai-cam-start-btn" class="ai-cam-btn">
+            <i data-lucide="camera"></i>
+            <span>Open Camera</span>
+          </button>
+          <button id="ai-cam-snap-btn" class="ai-cam-btn ai-cam-snap" style="display:none;">
+            <i data-lucide="aperture"></i>
+            <span>Scan &amp; Analyze</span>
+          </button>
+          <button id="ai-cam-stop-btn" class="ai-cam-btn ai-cam-stop" style="display:none;">
+            <i data-lucide="video-off"></i>
+            <span>Stop Camera</span>
+          </button>
+          <button id="ai-cam-upload-btn" class="ai-cam-btn ai-cam-upload">
+            <i data-lucide="image"></i>
+            <span>Upload Image</span>
+          </button>
+          <input type="file" id="ai-image-upload" accept="image/*" capture="environment" style="display:none;">
+        </div>
+      </div>
+
+      <!-- Chat Messages Area -->
+      <div class="ai-chat-messages" id="ai-chat-messages">
+        <div class="ai-message ai-message-bot" id="ai-welcome-msg">
+          <div class="ai-msg-avatar">✦</div>
+          <div class="ai-msg-bubble">
+            <p><strong>Gemini AI — Issues &amp; Recovery</strong></p>
+            <p style="margin-top:0.3rem;">Describe your injury, health issue, medicine, or recovery question and I'll help step by step. Call <strong>112</strong> first for life-threatening emergencies.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Input Area -->
+      <div class="ai-chat-input-area">
+        <textarea id="ai-chat-input" class="ai-chat-input"
+          placeholder="Ask about an issue, injury, or recovery..." rows="1"></textarea>
+        <button id="ai-send-btn" class="ai-send-btn" aria-label="Send message">
+          <i data-lucide="send"></i>
+        </button>
+      </div>
+
+      <!-- AI Disclaimer -->
+      <p class="ai-disclaimer">Informational guidance only — call 112 in emergencies.</p>
+    </div>
+  </div>
+
+  <!-- Animated Action Toast Alert Notification -->
+  <div id="toast" class="toast-msg" role="status">
+    <i data-lucide="check-circle" style="color: var(--color-medical);"></i>
+    <span class="toast-text">Action successful</span>
   </div>
 
   <!-- Lucide Icons Library and Core Application Script -->

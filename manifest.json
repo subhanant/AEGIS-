@@ -1,7 +1,7 @@
 {
-  "name": "ResqLink India - Emergency Hub & SOS",
-  "short_name": "ResqLink India",
-  "description": "Integrated emergency directory, SOS panic alert, first-aid instructions, and personal emergency tools for India.",
+  "name": "AEGIS – Advanced Emergency Guardian & Intelligent Safety",
+  "short_name": "AEGIS",
+  "description": "Your Safety. Our Priority. A smarter shield for everyone, everywhere.",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f4f8ff",
@@ -9,9 +9,9 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "./logo.svg",
-      "sizes": "512x512",
-      "type": "image/svg+xml",
+      "src": "./logo.png",
+      "sizes": "640x640",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]
