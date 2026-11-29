@@ -264,7 +264,38 @@ function setStoredNativeToken(token) {
   } catch { /* ignore */ }
 }
 
-function apiFetch(endpointPath, options = {}) {
+let csrfTokenValue = '';
+let csrfFetchPromise = null;
+
+function syncCsrfHiddenInputs(token) {
+  ['login-csrf-token', 'signup-csrf-token'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = token || '';
+  });
+}
+
+async function ensureCsrfToken(forceRefresh = false) {
+  if (!forceRefresh && csrfTokenValue) return csrfTokenValue;
+  if (!navigator.onLine) return csrfTokenValue || '';
+  if (!forceRefresh && csrfFetchPromise) return csrfFetchPromise;
+
+  csrfFetchPromise = fetch(apiUrl('/api/csrf-token'), { credentials: 'include' })
+    .then((res) => (res.ok ? res.json() : {}))
+    .then((data) => {
+      if (data && data.csrfToken) {
+        csrfTokenValue = data.csrfToken;
+        syncCsrfHiddenInputs(csrfTokenValue);
+      }
+      return csrfTokenValue;
+    })
+    .catch(() => csrfTokenValue || '')
+    .finally(() => { csrfFetchPromise = null; });
+
+  return csrfFetchPromise;
+}
+
+async function apiFetch(endpointPath, options = {}) {
+  const method = String(options.method || 'GET').toUpperCase();
   const headers = { ...(options.headers || {}) };
   if (isCapacitorNative()) {
     headers['X-AEGIS-Client'] = 'capacitor';
@@ -273,11 +304,34 @@ function apiFetch(endpointPath, options = {}) {
       headers.Authorization = `Bearer ${nativeToken}`;
     }
   }
-  return fetch(apiUrl(endpointPath), {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const token = await ensureCsrfToken(false);
+    if (token && !headers['X-CSRF-Token']) {
+      headers['X-CSRF-Token'] = token;
+    }
+  }
+
+  let res = await fetch(apiUrl(endpointPath), {
     ...options,
     credentials: 'include',
     headers
   });
+
+  if (res.status === 403 && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && navigator.onLine) {
+    const cloned = await res.clone().json().catch(() => ({}));
+    if (String(cloned.error || '').toLowerCase().includes('csrf')) {
+      const fresh = await ensureCsrfToken(true);
+      if (fresh) {
+        headers['X-CSRF-Token'] = fresh;
+        res = await fetch(apiUrl(endpointPath), {
+          ...options,
+          credentials: 'include',
+          headers
+        });
+      }
+    }
+  }
+  return res;
 }
 
 async function getCurrentPositionUnified(geoOptions) {
@@ -363,32 +417,73 @@ function renderSosProfileSummary() {
   ].filter(Boolean).join('<br>');
 }
 
-async function loadSosHistory() {
+function renderSosHistoryList(events, pendingSosItems = []) {
   const box = document.getElementById('sos-history-box');
   const list = document.getElementById('sos-history-list');
-  if (!box || !list || !currentUser) return;
+  if (!box || !list) return;
+
+  const combined = [
+    ...pendingSosItems.map((item) => ({
+      id: 'Pending SOS',
+      status: 'queued_offline',
+      maps_link: item.payload?.lat && item.payload?.lng ? '1' : '',
+      created_at: item.createdAt || item.payload?.timestamp || new Date().toISOString()
+    })),
+    ...(Array.isArray(events) ? events : [])
+  ];
+
+  if (combined.length === 0) {
+    box.style.display = 'none';
+    return;
+  }
+
+  list.innerHTML = '';
+  for (const evt of combined.slice(0, 5)) {
+    const li = document.createElement('li');
+    const timeStr = evt.created_at ? new Date(evt.created_at).toLocaleString() : '';
+    const locLabel = evt.maps_link ? 'GPS' : 'No GPS';
+    const statusLabel =
+      evt.status === 'accepted_by_provider'
+        ? 'Sent'
+        : evt.status === 'queued_offline'
+          ? 'Queued offline'
+          : 'Failed';
+    li.textContent = `${evt.id} • ${statusLabel} (${locLabel}) • ${timeStr}`;
+    list.appendChild(li);
+  }
+  box.style.display = 'block';
+}
+
+async function loadSosHistory() {
+  if (!currentUser) return;
+  const idb = window.AegisIDB;
+  const pending = idb ? (await idb.getPendingSync()).filter((x) => x.kind === 'sos_alert') : [];
+
+  // Always show cached IndexedDB history immediately (essential when offline)
+  if (idb) {
+    const cachedEvents = await idb.getCachedSosEvents();
+    if (cachedEvents.length > 0 || pending.length > 0) {
+      renderSosHistoryList(cachedEvents, pending);
+    }
+  }
+
+  if (!navigator.onLine) return;
+
   try {
     const res = await apiFetch('/api/sos-events');
     if (!res.ok) return;
     const data = await res.json();
-    if (!data.ok || !Array.isArray(data.events) || data.events.length === 0) {
-      box.style.display = 'none';
-      return;
+    if (data.ok && Array.isArray(data.events)) {
+      if (idb) await idb.setCachedSosEvents(data.events);
+      const latestPending = idb ? (await idb.getPendingSync()).filter((x) => x.kind === 'sos_alert') : [];
+      renderSosHistoryList(data.events, latestPending);
     }
-    list.innerHTML = '';
-    for (const evt of data.events.slice(0, 5)) {
-      const li = document.createElement('li');
-      const timeStr = evt.created_at ? new Date(evt.created_at).toLocaleString() : '';
-      const locLabel = evt.maps_link ? 'GPS' : 'No GPS';
-      const statusLabel = evt.status === 'accepted_by_provider' ? 'Sent' : 'Failed';
-      li.textContent = `${evt.id} • ${statusLabel} (${locLabel}) • ${timeStr}`;
-      list.appendChild(li);
-    }
-    box.style.display = 'block';
-  } catch { /* ignore history fetch errors */ }
+  } catch {
+    /* keep cached IndexedDB history when network fails */
+  }
 }
 
-// Offline SOS queue (persisted in localStorage)
+// Offline SOS queue (persisted in localStorage + IndexedDB)
 const EMAIL_QUEUE_KEY = 'aegis_sos_queue';
 
 function getEmailQueue() {
@@ -421,7 +516,30 @@ function enqueueEmail(lat, lng, accuracy, options = {}) {
     queue.push(entry);
   }
   saveEmailQueue(queue);
+  if (window.AegisIDB) {
+    window.AegisIDB.addPendingSync('sos_alert', entry, idempotencyKey)
+      .then(() => {
+        loadSosHistory();
+        updateOnlineStatus();
+      })
+      .catch(() => {});
+  }
   showQueueBadge();
+}
+
+async function removeQueuedSosByKey(idempotencyKey) {
+  if (!idempotencyKey) return;
+  const filtered = getEmailQueue().filter((item) => item.idempotencyKey !== idempotencyKey);
+  saveEmailQueue(filtered);
+  showQueueBadge();
+  if (window.AegisIDB) {
+    const items = await window.AegisIDB.getPendingSync().catch(() => []);
+    for (const rec of items) {
+      if (rec.kind === 'sos_alert' && (rec.payload?.idempotencyKey === idempotencyKey || rec.dedupeKey === idempotencyKey)) {
+        await window.AegisIDB.removePendingSync(rec.id).catch(() => {});
+      }
+    }
+  }
 }
 
 function showQueueBadge() {
@@ -438,8 +556,25 @@ function showQueueBadge() {
 
 async function flushEmailQueue() {
   if (!currentUser || queueFlushInFlight || !navigator.onLine) return;
-  const queue = getEmailQueue();
-  if (queue.length === 0) return;
+
+  // Merge localStorage queue with any SOS items stored only in IndexedDB
+  const idb = window.AegisIDB;
+  const idbItems = idb ? (await idb.getPendingSync()).filter((x) => x.kind === 'sos_alert') : [];
+  const localQueue = getEmailQueue();
+  const mergedMap = new Map();
+  for (const item of localQueue) {
+    mergedMap.set(item.idempotencyKey || `${item.timestamp}-${mergedMap.size}`, { item, idbId: null });
+  }
+  for (const rec of idbItems) {
+    const key = rec.payload?.idempotencyKey || rec.dedupeKey || `idb-${rec.id}`;
+    if (mergedMap.has(key)) {
+      mergedMap.get(key).idbId = rec.id;
+    } else if (rec.payload) {
+      mergedMap.set(key, { item: rec.payload, idbId: rec.id });
+    }
+  }
+  const combinedQueue = Array.from(mergedMap.values());
+  if (combinedQueue.length === 0) return;
 
   queueFlushInFlight = true;
   if (emailStatusBadge) {
@@ -451,7 +586,8 @@ async function flushEmailQueue() {
     const remaining = [];
     let sentCount = 0;
     let lastError = null;
-    for (const item of queue) {
+    let cooldownDelaySec = 0;
+    for (const { item, idbId } of combinedQueue) {
       const useLat = item.lat || gpsData.lat || null;
       const useLng = item.lng || gpsData.lng || null;
       const useAcc = (useLat && useLng) ? (item.accuracy ?? gpsData.accuracy ?? null) : null;
@@ -463,7 +599,13 @@ async function flushEmailQueue() {
       });
       if (res.ok) {
         sentCount += 1;
+        if (idb && typeof idbId !== 'undefined' && idbId !== null) {
+          await idb.removePendingSync(idbId);
+        }
       } else {
+        if (res.status === 'cooldown_active' && res.retryAfterSeconds) {
+          cooldownDelaySec = Math.max(cooldownDelaySec, Number(res.retryAfterSeconds) || 5);
+        }
         lastError = res.error || lastError;
         remaining.push(item);
       }
@@ -480,6 +622,9 @@ async function flushEmailQueue() {
       showToast(`Help request sent (${sentCount} queued alert(s))`);
       loadSosHistory();
     } else if (remaining.length > 0) {
+      if (cooldownDelaySec > 0 && navigator.onLine) {
+        setTimeout(() => { flushEmailQueue(); }, (cooldownDelaySec + 1) * 1000);
+      }
       if (emailStatusBadge) {
         emailStatusBadge.className = 'email-status-badge error';
         emailStatusBadge.innerText = 'Failed - Retry';
@@ -491,6 +636,51 @@ async function flushEmailQueue() {
   } finally {
     queueFlushInFlight = false;
   }
+}
+
+async function flushPendingProfileUpdates() {
+  if (!currentUser || !navigator.onLine || !window.AegisIDB) return;
+  const pending = (await window.AegisIDB.getPendingSync()).filter((x) => x.kind === 'profile_update');
+  if (pending.length === 0) return;
+
+  let syncedAny = false;
+  for (const record of pending) {
+    try {
+      const res = await apiFetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record.payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok && data.user) {
+        currentUser = data.user;
+        await window.AegisIDB.setCachedProfile(data.user);
+        await window.AegisIDB.removePendingSync(record.id);
+        syncedAny = true;
+      } else if (res.status >= 400 && res.status < 500) {
+        // Validation/permanent failure — drop bad pending item so it doesn't loop forever
+        await window.AegisIDB.removePendingSync(record.id);
+      }
+    } catch {
+      // Still unreachable; keep in IndexedDB for next reconnect
+      return;
+    }
+  }
+
+  if (syncedAny) {
+    const userPill = document.getElementById('auth-user-pill');
+    if (userPill) userPill.textContent = currentUser.fullName;
+    renderSosProfileSummary();
+    populateProfileEditForm(currentUser);
+    showToast('Offline profile updates synced to server.');
+  }
+}
+
+async function flushPendingSync() {
+  if (!currentUser || !navigator.onLine) return;
+  await flushPendingProfileUpdates();
+  await flushEmailQueue();
+  updateOnlineStatus();
 }
 
 // ── GPS Persistence (survives page refresh, works 100% offline) ───────────────
@@ -800,7 +990,7 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
   };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5500);
+  const timer = setTimeout(() => controller.abort(), 16000);
   try {
     const response = await apiFetch('/api/sos-alert', {
       method: 'POST',
@@ -830,6 +1020,7 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
       ok: false,
       status: data.status || 'provider_error',
       alertId: data.alertId || null,
+      retryAfterSeconds: data.retryAfterSeconds || 0,
       error: data.error || `Server error (${response.status})`,
       retryable: response.status >= 500
     };
@@ -873,6 +1064,12 @@ async function sendEmailSOSAlert(lat, lng, accuracy = null, options = {}) {
   const result = await sendViaBackendSOS(lat, lng, accuracy, options);
   if (result.ok) {
     lastFailedSosAttempt = null;
+    if (options.replacesKey) {
+      await removeQueuedSosByKey(options.replacesKey);
+    }
+    if (options.idempotencyKey) {
+      await removeQueuedSosByKey(options.idempotencyKey);
+    }
     if (!isUpdate) {
       activeParentAlertId = result.alertId;
       initialSosHadLocation = Boolean(result.locationAttached);
@@ -1375,24 +1572,45 @@ window.toggleFirstAid = function (element) {
 
 // 10. Device Connectivity / Online-Offline Banner Detection
 function updateOnlineStatus() {
+  const banner = document.getElementById('offline-banner');
+  const bannerText = document.getElementById('offline-banner-text');
+
   if (navigator.onLine) {
     connectionPill.className = "connection-pill online";
     connectionPill.querySelector('span').innerText = "Online";
+    if (banner) banner.style.display = 'none';
   } else {
     connectionPill.className = "connection-pill offline";
-    connectionPill.querySelector('span').innerText = "Offline — GPS Email Ready";
+    connectionPill.querySelector('span').innerText = "Offline — Saved Data";
+    if (banner) {
+      banner.style.display = 'flex';
+      if (bannerText) {
+        bannerText.textContent = 'Offline mode';
+        if (window.AegisIDB) {
+          window.AegisIDB.getPendingSync().then((pending) => {
+            if (!navigator.onLine && bannerText) {
+              bannerText.textContent =
+                pending.length > 0
+                  ? `Offline mode (${pending.length} pending sync)`
+                  : 'Offline mode';
+            }
+          }).catch(() => {});
+        }
+      }
+    }
   }
   showQueueBadge();
 }
 
 window.addEventListener('online', () => {
   updateOnlineStatus();
-  flushEmailQueue();
+  flushPendingSync();
 });
 window.addEventListener('offline', updateOnlineStatus);
 
 // 11. Authentication Gate, Form Validation & Session Boot
 function showAuthScreen(message = '') {
+  clearInactivityTimer();
   currentUser = null;
   const authScreen = document.getElementById('auth-screen');
   const appShell = document.getElementById('main-app-shell');
@@ -1425,8 +1643,57 @@ function populateProfileEditForm(user) {
   }
 }
 
+const INACTIVITY_LOGOUT_MS = 30 * 60 * 1000;
+let inactivityTimerId = null;
+let lastActivityResetTs = 0;
+
+function clearInactivityTimer() {
+  if (inactivityTimerId) {
+    clearTimeout(inactivityTimerId);
+    inactivityTimerId = null;
+  }
+}
+
+async function performLogout(reasonMsg = 'Logged out safely.') {
+  clearInactivityTimer();
+  try {
+    await apiFetch('/api/auth/logout', { method: 'POST' });
+  } catch { /* ignore */ }
+  setStoredNativeToken('');
+  try { localStorage.removeItem(EMAIL_QUEUE_KEY); } catch { /* ignore */ }
+  if (window.AegisIDB) {
+    await window.AegisIDB.clearCachedUserData().catch(() => {});
+  }
+  stopSirenAlert();
+  strobeOverlay.classList.remove('active');
+  stopWatchingLocation();
+  isSirenActive = false;
+  isStrobeActive = false;
+  isEmailActive = false;
+  sosDispatchSessionActive = false;
+  showQueueBadge();
+  showAuthScreen(reasonMsg && reasonMsg.includes('inactivity') ? reasonMsg : '');
+  showToast(reasonMsg);
+}
+
+function resetInactivityTimer(force = false) {
+  if (!currentUser) return;
+  const now = Date.now();
+  if (!force && (now - lastActivityResetTs) < 5000) return;
+  lastActivityResetTs = now;
+  clearInactivityTimer();
+  inactivityTimerId = setTimeout(() => {
+    if (currentUser) {
+      performLogout('Logged out automatically after 30 minutes of inactivity.');
+    }
+  }, INACTIVITY_LOGOUT_MS);
+}
+
 function showAuthenticatedApp(user) {
   currentUser = user;
+  if (window.AegisIDB) {
+    window.AegisIDB.setCachedProfile(user).catch(() => {});
+  }
   const authScreen = document.getElementById('auth-screen');
   const appShell = document.getElementById('main-app-shell');
   const userPill = document.getElementById('auth-user-pill');
@@ -1440,7 +1707,8 @@ function showAuthenticatedApp(user) {
   populateProfileEditForm(user);
   loadSosHistory();
   prewarmGPS();
-  if (navigator.onLine) flushEmailQueue();
+  if (navigator.onLine) flushPendingSync();
+  resetInactivityTimer(true);
   renderIcons();
 }
 
@@ -1514,6 +1782,59 @@ function initAuthUI() {
     });
   });
 
+  let loginCaptchaToken = '';
+  let turnstileWidgetId = null;
+
+  function clearLoginCaptcha() {
+    loginCaptchaToken = '';
+    const box = document.getElementById('login-captcha-box');
+    if (box) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+    }
+    if (window.turnstile && turnstileWidgetId !== null) {
+      try { window.turnstile.remove(turnstileWidgetId); } catch { /* ignore */ }
+      turnstileWidgetId = null;
+    }
+  }
+
+  function showLoginCaptcha(siteKey) {
+    const box = document.getElementById('login-captcha-box');
+    if (!box) return;
+    box.style.display = 'flex';
+    if (!siteKey) {
+      box.textContent = 'Security verification required after 3 failed attempts (configure TURNSTILE_SITE_KEY & TURNSTILE_SECRET_KEY in .env).';
+      return;
+    }
+
+    const renderWidget = () => {
+      if (!window.turnstile || turnstileWidgetId !== null) {
+        if (window.turnstile && turnstileWidgetId !== null) {
+          try { window.turnstile.reset(turnstileWidgetId); } catch { /* ignore */ }
+        }
+        return;
+      }
+      box.innerHTML = '<div id="turnstile-widget-slot"></div>';
+      turnstileWidgetId = window.turnstile.render('#turnstile-widget-slot', {
+        sitekey: siteKey,
+        callback: (token) => { loginCaptchaToken = token || ''; },
+        'expired-callback': () => { loginCaptchaToken = ''; }
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else if (!document.querySelector('#cf-turnstile-script')) {
+      const s = document.createElement('script');
+      s.id = 'cf-turnstile-script';
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.defer = true;
+      s.onload = renderWidget;
+      document.head.appendChild(s);
+    }
+  }
+
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1540,17 +1861,23 @@ function initAuthUI() {
         const res = await apiFetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
+          body: JSON.stringify({ email, password, captchaToken: loginCaptchaToken })
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok && data.user) {
           if (data.token) setStoredNativeToken(data.token);
           loginForm.reset();
+          clearLoginCaptcha();
           showAuthenticatedApp(data.user);
           showToast(`Welcome back, ${data.user.fullName}`);
-        } else if (banner) {
-          banner.textContent = data.error || 'Login failed. Please check your credentials.';
-          banner.style.display = 'block';
+        } else {
+          if (data.captchaRequired) {
+            showLoginCaptcha(data.turnstileSiteKey || '');
+          }
+          if (banner) {
+            banner.textContent = data.error || 'Invalid credentials';
+            banner.style.display = 'block';
+          }
         }
       } catch {
         if (banner) {
@@ -1606,8 +1933,8 @@ function initAuthUI() {
         setFieldError('signup-email', 'signup-email-error', 'Enter a valid email address.');
         ok = false;
       }
-      if (payload.password.length < 8) {
-        setFieldError('signup-password', 'signup-password-error', 'Minimum 8 characters required.');
+      if (payload.password.length < 8 || !/[a-zA-Z]/.test(payload.password) || !/\d/.test(payload.password)) {
+        setFieldError('signup-password', 'signup-password-error', 'Minimum 8 characters with letters and numbers.');
         ok = false;
       }
       if (payload.confirmPassword !== payload.password) {
@@ -1658,21 +1985,32 @@ function initAuthUI() {
   }
 
   if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      try {
-        await apiFetch('/api/auth/logout', { method: 'POST' });
-      } catch { /* ignore */ }
-      setStoredNativeToken('');
-      stopSirenAlert();
-      strobeOverlay.classList.remove('active');
-      stopWatchingLocation();
-      isSirenActive = false;
-      isStrobeActive = false;
-      isEmailActive = false;
-      sosDispatchSessionActive = false;
-      showAuthScreen('');
-      showToast('Logged out safely.');
+    logoutBtn.addEventListener('click', () => {
+      performLogout('Logged out safely.');
     });
+  }
+
+  function applyProfileUpdateLocally(updatedUser, toastMsg) {
+    currentUser = updatedUser;
+    if (window.AegisIDB) {
+      window.AegisIDB.setCachedProfile(updatedUser).catch(() => {});
+    }
+    const userPill = document.getElementById('auth-user-pill');
+    if (userPill) userPill.textContent = updatedUser.fullName;
+    renderSosProfileSummary();
+    populateProfileEditForm(updatedUser);
+    const detailsEl = document.getElementById('edit-profile-details');
+    if (detailsEl) detailsEl.open = false;
+    showToast(toastMsg);
+  }
+
+  async function saveProfileOffline(payload) {
+    if (window.AegisIDB) {
+      await window.AegisIDB.addPendingSync('profile_update', payload, 'profile');
+    }
+    const updatedUser = { ...(currentUser || {}), ...payload };
+    applyProfileUpdateLocally(updatedUser, 'Saved offline — will sync automatically when online.');
+    updateOnlineStatus();
   }
 
   const profileEditForm = document.getElementById('profile-edit-form');
@@ -1681,34 +2019,39 @@ function initAuthUI() {
       e.preventDefault();
       const saveBtn = document.getElementById('profile-save-btn');
       if (saveBtn) saveBtn.disabled = true;
+      const payload = {
+        fullName: document.getElementById('edit-fullname')?.value.trim() || '',
+        phone: document.getElementById('edit-phone')?.value.trim() || '',
+        emergencyContactName: document.getElementById('edit-emergency-name')?.value.trim() || '',
+        emergencyContactPhone: document.getElementById('edit-emergency-phone')?.value.trim() || '',
+        bloodGroup: document.getElementById('edit-blood-group')?.value.trim() || '',
+        medicalConditions: document.getElementById('edit-medical')?.value.trim() || '',
+        homeAddress: document.getElementById('edit-address')?.value.trim() || ''
+      };
+
+      if (!navigator.onLine) {
+        try {
+          await saveProfileOffline(payload);
+        } finally {
+          if (saveBtn) saveBtn.disabled = false;
+        }
+        return;
+      }
+
       try {
         const res = await apiFetch('/api/auth/profile', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fullName: document.getElementById('edit-fullname')?.value.trim() || '',
-            phone: document.getElementById('edit-phone')?.value.trim() || '',
-            emergencyContactName: document.getElementById('edit-emergency-name')?.value.trim() || '',
-            emergencyContactPhone: document.getElementById('edit-emergency-phone')?.value.trim() || '',
-            bloodGroup: document.getElementById('edit-blood-group')?.value.trim() || '',
-            medicalConditions: document.getElementById('edit-medical')?.value.trim() || '',
-            homeAddress: document.getElementById('edit-address')?.value.trim() || ''
-          })
+          body: JSON.stringify(payload)
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.ok && data.user) {
-          currentUser = data.user;
-          const userPill = document.getElementById('auth-user-pill');
-          if (userPill) userPill.textContent = data.user.fullName;
-          renderSosProfileSummary();
-          const detailsEl = document.getElementById('edit-profile-details');
-          if (detailsEl) detailsEl.open = false;
-          showToast('Emergency profile updated.');
+          applyProfileUpdateLocally(data.user, 'Emergency profile updated.');
         } else {
           showToast(data.error || 'Could not update profile.');
         }
       } catch {
-        showToast('Network error updating profile.');
+        await saveProfileOffline(payload);
       } finally {
         if (saveBtn) saveBtn.disabled = false;
       }
@@ -1717,16 +2060,35 @@ function initAuthUI() {
 }
 
 async function checkAuthSession() {
-  try {
-    const res = await apiFetch('/api/auth/me');
-    if (res.ok) {
-      const data = await res.json();
-      if (data.ok && data.user) {
-        showAuthenticatedApp(data.user);
+  if (navigator.onLine) {
+    try {
+      const res = await apiFetch('/api/auth/me');
+      if (res.ok) {
+        const data = await res.json();
+        if (data.ok && data.user) {
+          showAuthenticatedApp(data.user);
+          return;
+        }
+      } else if (res.status === 401) {
+        setStoredNativeToken('');
+        if (window.AegisIDB) {
+          await window.AegisIDB.clearCachedUserData().catch(() => {});
+        }
+        showAuthScreen('');
         return;
       }
+    } catch { /* offline or server unreachable — fall through to IndexedDB cache */ }
+  }
+
+  // Offline / unreachable fallback: restore saved profile from IndexedDB
+  if (window.AegisIDB) {
+    const cachedUser = await window.AegisIDB.getCachedProfile().catch(() => null);
+    if (cachedUser) {
+      showAuthenticatedApp(cachedUser);
+      showToast('Offline mode: viewing saved data.');
+      return;
     }
-  } catch { /* offline or server unreachable */ }
+  }
   showAuthScreen('');
 }
 
@@ -1778,6 +2140,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const { lat, lng, accuracy, options } = lastFailedSosAttempt;
         sendEmailSOSAlert(lat, lng, accuracy, {
           ...options,
+          replacesKey: options?.idempotencyKey || null,
           idempotencyKey: `${getOrCreateClientUserId()}-retry-${Date.now()}`
         });
       } else {
@@ -1785,6 +2148,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   }
+
+  document.querySelectorAll('.first-aid-header').forEach((header) => {
+    header.addEventListener('click', () => window.toggleFirstAid(header));
+  });
+
+  ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach((evtName) => {
+    window.addEventListener(evtName, () => resetInactivityTimer(false), { passive: true });
+  });
+
+  ensureCsrfToken();
 
   // Register PWA Service Worker for web offline capability (skip inside Capacitor WebView)
   if ('serviceWorker' in navigator && !isCapacitorNative()) {

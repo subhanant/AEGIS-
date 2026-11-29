@@ -1,11 +1,12 @@
-// AEGIS — Service Worker v27
-// App-shell caching with strict network-only API & Auth bypass
-const CACHE_NAME = 'aegis-v28';
+// AEGIS — Service Worker v31
+// App-shell & font caching with offline fallback and strict API/Auth bypass
+const CACHE_NAME = 'aegis-v31';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './idb-store.js',
   './app.js',
   './app-config.js',
   './manifest.json',
@@ -17,26 +18,56 @@ const CORE_ASSETS = [
   './offline.html'
 ];
 
+const GOOGLE_FONTS_CSS =
+  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap';
+
 const CDN_ASSETS = [
-  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap',
+  GOOGLE_FONTS_CSS,
   'https://unpkg.com/lucide@latest'
 ];
 
 const BYPASS_HOSTS = [
   'maps.google.com',
-  'www.google.com'
+  'www.google.com',
+  'challenges.cloudflare.com'
 ];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await cache.addAll(CORE_ASSETS);
+      // Pre-cache Google Fonts CSS + woff2 font files and Lucide icons cleanly
       await Promise.allSettled(
-        CDN_ASSETS.map((url) =>
-          fetch(url, { mode: 'no-cors' })
-            .then((res) => { if (res) cache.put(url, res); })
-            .catch(() => {})
-        )
+        CDN_ASSETS.map(async (url) => {
+          try {
+            const res = await fetch(url);
+            if (res && (res.ok || res.type === 'opaque')) {
+              await cache.put(url, res.clone());
+              if (url === GOOGLE_FONTS_CSS && res.ok) {
+                const cssText = await res.text();
+                const fontUrls = [...cssText.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)]
+                  .map((m) => m[1]);
+                await Promise.allSettled(
+                  fontUrls.map((fontUrl) =>
+                    fetch(fontUrl)
+                      .then((fontRes) => {
+                        if (fontRes && (fontRes.ok || fontRes.type === 'opaque')) {
+                          return cache.put(fontUrl, fontRes);
+                        }
+                      })
+                      .catch(() => {})
+                  )
+                );
+              }
+              return;
+            }
+          } catch {
+            // Fallback to no-cors if cross-origin headers reject CORS fetch
+          }
+          await fetch(url, { mode: 'no-cors' })
+            .then((res) => { if (res) return cache.put(url, res); })
+            .catch(() => {});
+        })
       );
     }).then(() => self.skipWaiting())
   );

@@ -55,6 +55,7 @@ function main() {
   const staticAssets = [
     'index.html',
     'style.css',
+    'idb-store.js',
     'app.js',
     'sw.js',
     'manifest.json',

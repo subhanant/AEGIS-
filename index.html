@@ -31,6 +31,12 @@
 
 <body>
 
+  <!-- Top Offline Connectivity Banner -->
+  <div id="offline-banner" class="offline-banner" role="status" aria-live="polite" style="display: none;">
+    <span class="offline-banner-dot" aria-hidden="true"></span>
+    <span id="offline-banner-text">Offline mode</span>
+  </div>
+
   <!-- 3D Light Ambient Scene -->
   <div class="scene-3d-backdrop" aria-hidden="true">
     <div class="orb-3d orb-3d-sky"></div>
@@ -65,6 +71,7 @@
 
       <!-- Login Form -->
       <form id="login-form" class="auth-form" novalidate>
+        <input type="hidden" name="csrfToken" id="login-csrf-token">
         <div id="login-form-error" class="auth-alert" role="alert" style="display:none;"></div>
 
         <div class="auth-field">
@@ -84,6 +91,8 @@
           <span id="login-password-error" class="field-error" aria-live="polite"></span>
         </div>
 
+        <div id="login-captcha-box" class="login-captcha-box" style="display:none;" aria-live="polite"></div>
+
         <button type="submit" id="login-submit-btn" class="auth-submit-btn">
           <span class="btn-spinner" style="display:none;" aria-hidden="true"></span>
           <span class="btn-label">Log In to AEGIS</span>
@@ -96,6 +105,7 @@
 
       <!-- Sign Up Form -->
       <form id="signup-form" class="auth-form" style="display:none;" novalidate>
+        <input type="hidden" name="csrfToken" id="signup-csrf-token">
         <div id="signup-form-error" class="auth-alert" role="alert" style="display:none;"></div>
 
         <div class="auth-grid-2">
@@ -119,9 +129,9 @@
 
         <div class="auth-grid-2">
           <div class="auth-field">
-            <label for="signup-password">Password (min 8 chars) <span class="req-star">*</span></label>
+            <label for="signup-password">Password (min 8 chars, letters &amp; numbers) <span class="req-star">*</span></label>
             <div class="password-input-wrap">
-              <input type="password" id="signup-password" class="auth-input" placeholder="Min 8 characters" autocomplete="new-password" required>
+              <input type="password" id="signup-password" class="auth-input" placeholder="Min 8 chars, letters & numbers" autocomplete="new-password" required>
               <button type="button" class="toggle-pw-btn" data-target="signup-password" aria-label="Show password">
                 <i data-lucide="eye"></i>
               </button>
@@ -477,7 +487,7 @@
 
         <!-- Accordion 1: CPR -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="heart-pulse"></i>1. CPR (Cardiopulmonary Resuscitation)</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -514,7 +524,7 @@
 
         <!-- Accordion 2: Choking -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="wind"></i>2. Choking (Heimlich Maneuver)</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -540,7 +550,7 @@
 
         <!-- Accordion 3: Severe Bleeding -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="droplet"></i>3. Severe Bleeding Control</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -562,7 +572,7 @@
 
         <!-- Accordion 4: Burns -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="flame"></i>4. Thermal Burns Treatment</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -588,7 +598,7 @@
 
         <!-- Accordion 5: Poisoning -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="skull"></i>5. Poison Ingestion Rescue</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -610,7 +620,7 @@
 
         <!-- Accordion 6: Stroke & Heart Attacks -->
         <article class="first-aid-card">
-          <div class="first-aid-header" onclick="toggleFirstAid(this)">
+          <div class="first-aid-header">
             <h3><i data-lucide="activity"></i>6. Stroke & Heart Attack (FAST)</h3>
             <i data-lucide="chevron-down" class="chevron"></i>
           </div>
@@ -789,6 +799,7 @@
   <!-- Lucide Icons Library, Runtime Config, and Core Application Script -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="app-config.js"></script>
+  <script src="idb-store.js"></script>
   <script src="app.js"></script>
 </body>
 

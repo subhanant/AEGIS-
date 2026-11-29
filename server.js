@@ -17,11 +17,17 @@ const {
   updateUserProfile,
   saveSosEvent,
   listSosEventsByUser,
-  listAllSosEvents
+  listAllSosEvents,
+  createSession,
+  findSessionByJti,
+  touchSession,
+  revokeSession
 } = require('./lib/db');
 
 const {
   AUTH_COOKIE_NAME,
+  CSRF_COOKIE_NAME,
+  SESSION_IDLE_SECONDS,
   validateSignupInput,
   validateLoginInput,
   validateProfileUpdateInput,
@@ -32,12 +38,17 @@ const {
   parseCookies,
   buildAuthCookieHeader,
   buildClearAuthCookieHeader,
-  createRateLimiter
+  generateCsrfToken,
+  buildCsrfCookieHeader,
+  verifyCsrfToken,
+  createRateLimiter,
+  createLoginLockoutTracker
 } = require('./lib/auth');
 
 const ROOT_DIR = __dirname;
 const LOGS_DIR = path.join(ROOT_DIR, 'logs');
 const SOS_LOG_FILE = path.join(LOGS_DIR, 'sos-events.jsonl');
+const FAILED_LOGIN_LOG_FILE = path.join(LOGS_DIR, 'failed-logins.jsonl');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -633,14 +644,79 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
   });
 }
 
-function sendJson(res, statusCode, data, extraHeaders = {}) {
+function appendFailedLoginLog(entry) {
+  try {
+    if (!fs.existsSync(LOGS_DIR)) {
+      fs.mkdirSync(LOGS_DIR, { recursive: true });
+    }
+    fs.appendFileSync(FAILED_LOGIN_LOG_FILE, JSON.stringify(entry) + '\n', 'utf8');
+  } catch (err) {
+    console.error('Failed to write failed-login log:', err.message);
+  }
+}
+
+async function verifyTurnstileToken({ secretKey, token, remoteIp, endpointUrl }) {
+  if (!secretKey || !token) return false;
+  const url = endpointUrl || 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const form = new URLSearchParams({
+      secret: String(secretKey),
+      response: String(token),
+      remoteip: String(remoteIp || '')
+    });
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    return Boolean(res.ok && data.success);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function buildSecurityHeaders(req) {
+  const headers = {
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "script-src 'self' https://unpkg.com https://challenges.cloudflare.com",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https://challenges.cloudflare.com https://unpkg.com https://fonts.googleapis.com https://fonts.gstatic.com",
+      "frame-src 'self' https://challenges.cloudflare.com",
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'"
+    ].join('; '),
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'geolocation=(self), microphone=(), camera=()'
+  };
+  if (isHttpsRequest(req)) {
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  }
+  return headers;
+}
+
+function sendJson(res, statusCode, data, extraHeaders = {}, req = null) {
   const json = JSON.stringify(data);
   res.writeHead(statusCode, {
+    ...(req ? buildSecurityHeaders(req) : {
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin'
+    }),
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'SAMEORIGIN',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Content-Length': Buffer.byteLength(json),
     ...extraHeaders
   });
@@ -681,8 +757,8 @@ function resolveCorsHeaders(req, options = {}) {
   return {
     'Access-Control-Allow-Origin': normalizedOrigin,
     'Access-Control-Allow-Credentials': 'true',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-AEGIS-Client',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-AEGIS-Client, X-CSRF-Token',
     'Vary': 'Origin'
   };
 }
@@ -708,8 +784,17 @@ function createAppServer(options = {}) {
   const userCooldownMap = new Map();
   const DEDUPE_WINDOW_MS = options.dedupeWindowMs ?? 4000;
   const SOS_COOLDOWN_MS = options.sosCooldownMs ?? 10000;
-  const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: options.loginRateLimitMax ?? 10 });
+  const SESSION_IDLE_MS = options.sessionIdleMs ?? SESSION_IDLE_SECONDS * 1000;
+  const SESSION_IDLE_SEC = Math.max(1, Math.ceil(SESSION_IDLE_MS / 1000));
+
+  const apiLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: options.apiRateLimitMax ?? 100 });
   const signupLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: options.signupRateLimitMax ?? 8 });
+  const loginLockout = createLoginLockoutTracker({
+    maxAttempts: options.loginMaxAttempts ?? options.loginRateLimitMax ?? 5,
+    lockDurationMs: options.loginLockMs ?? 15 * 60 * 1000,
+    captchaThreshold: options.loginCaptchaThreshold ?? 3,
+    alertThreshold: options.loginAlertThreshold ?? 8
+  });
 
   function getJwtSecret() {
     const secret = (options.jwtSecret ?? process.env.JWT_SECRET ?? '').trim();
@@ -719,46 +804,175 @@ function createAppServer(options = {}) {
     return secret;
   }
 
-  function getAuthenticatedUser(req) {
+  function extractAuthToken(req) {
     const cookies = parseCookies(req.headers.cookie || '');
     let token = cookies[AUTH_COOKIE_NAME];
     if (!token && typeof req.headers.authorization === 'string') {
       const m = req.headers.authorization.match(/^Bearer\s+(.+)$/i);
       if (m) token = m[1].trim();
     }
-    if (!token) return null;
-    const payload = verifyJwt(token, getJwtSecret());
-    if (!payload || !payload.sub) return null;
-    return findUserById(db, payload.sub);
+    return token || null;
   }
 
   function buildSessionCookie(req, token) {
     const isSecure = isHttpsRequest(req);
     const isCrossOriginHttps = isSecure && Boolean(req.headers.origin) && !String(req.headers.origin).includes(String(req.headers.host || ''));
-    const base = buildAuthCookieHeader(token, { isSecure });
+    const base = buildAuthCookieHeader(token, { isSecure, maxAgeSeconds: SESSION_IDLE_SEC });
     return isCrossOriginHttps ? base.replace('SameSite=Lax', 'SameSite=None') : base;
+  }
+
+  function issueUserSession(req, user) {
+    const now = Date.now();
+    const jti = crypto.randomBytes(16).toString('hex');
+    createSession(db, {
+      jti,
+      userId: user.id,
+      lastActivityAt: now,
+      expiresAt: now + SESSION_IDLE_MS
+    });
+    const token = signJwt({ sub: user.id, email: user.email, jti }, getJwtSecret(), SESSION_IDLE_SEC);
+    return { token, cookie: buildSessionCookie(req, token) };
+  }
+
+  function getAuthenticatedSession(req) {
+    const token = extractAuthToken(req);
+    if (!token) return null;
+    const payload = verifyJwt(token, getJwtSecret());
+    if (!payload || !payload.sub || !payload.jti) return null;
+
+    const session = findSessionByJti(db, payload.jti);
+    const now = Date.now();
+    if (!session || session.revoked || now > session.expires_at || (now - session.last_activity_at > SESSION_IDLE_MS)) {
+      if (session && !session.revoked) revokeSession(db, payload.jti);
+      return null;
+    }
+
+    const user = findUserById(db, payload.sub);
+    if (!user) return null;
+
+    // Sliding 30-minute idle expiration refresh
+    touchSession(db, payload.jti, now, now + SESSION_IDLE_MS);
+    const refreshedJwt = signJwt({ sub: user.id, email: user.email, jti: payload.jti }, getJwtSecret(), SESSION_IDLE_SEC);
+    return {
+      user,
+      jti: payload.jti,
+      refreshedCookie: req.headers['x-aegis-client'] === 'capacitor' ? null : buildSessionCookie(req, refreshedJwt)
+    };
+  }
+
+  function getAuthenticatedUser(req) {
+    const auth = getAuthenticatedSession(req);
+    return auth ? auth.user : null;
+  }
+
+  function validateCsrfForRequest(req) {
+    const cookies = parseCookies(req.headers.cookie || '');
+    const hasBearer = typeof req.headers.authorization === 'string' && /^Bearer\s+\S+/i.test(req.headers.authorization);
+    // Explicit Bearer-authenticated API requests without ambient session cookies are immune to CSRF
+    if (hasBearer && !cookies[AUTH_COOKIE_NAME]) {
+      return true;
+    }
+    // Native Capacitor login/signup calls before any browser cookies exist
+    if (req.headers['x-aegis-client'] === 'capacitor' && !cookies[AUTH_COOKIE_NAME] && !req.headers.cookie) {
+      return true;
+    }
+    return verifyCsrfToken({
+      cookieToken: cookies[CSRF_COOKIE_NAME],
+      headerToken: req.headers['x-csrf-token'],
+      secret: getJwtSecret(),
+      requireCookieMatch: true
+    });
+  }
+
+  async function sendSecurityBurstAlert({ ip, email, burstCount }) {
+    try {
+      const recipientEmail = (options.recipientEmail || process.env.ADMIN_EMAIL || process.env.SOS_RECIPIENT_EMAIL || '').trim();
+      const resendApiKey = (options.resendApiKey ?? process.env.RESEND_API_KEY ?? '').trim();
+      const fromEmail = (options.fromEmail ?? process.env.SOS_FROM_EMAIL ?? '').trim() || 'AEGIS Security <onboarding@resend.dev>';
+      const resendEndpoint = options.resendEndpoint || process.env.RESEND_ENDPOINT || 'https://api.resend.com/emails';
+      if (!recipientEmail || !resendApiKey) return;
+      const nowIso = new Date().toISOString();
+      await sendViaResend({
+        apiKey: resendApiKey,
+        fromEmail,
+        toEmail: recipientEmail,
+        subject: `[AEGIS SECURITY ALERT] ${burstCount} failed logins detected`,
+        html: `<div style="font-family:sans-serif;padding:16px"><h2>Repeated Failed Login Alert</h2><p><strong>IP:</strong> ${escapeHtml(ip)}</p><p><strong>Target Email:</strong> ${escapeHtml(email || 'unknown')}</p><p><strong>Attempts in 5 min:</strong> ${burstCount}</p><p><strong>Time (UTC):</strong> ${nowIso}</p></div>`,
+        text: `AEGIS SECURITY ALERT\nIP: ${ip}\nEmail: ${email || 'unknown'}\nAttempts (5m): ${burstCount}\nTime: ${nowIso}`,
+        endpointUrl: resendEndpoint,
+        timeoutMs: 4000,
+        maxRetries: 1
+      });
+    } catch { /* best-effort background alert */ }
   }
 
   const server = http.createServer(async (req, res) => {
     const rawHost = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost:5500').split(',')[0].trim();
-    const rawProto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
+    const rawProto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim().toLowerCase();
+    const isLocalLoopback = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(rawHost);
+
+    // Force HTTPS everywhere behind reverse proxies / when FORCE_HTTPS=true (except local loopback tests)
+    const shouldForceHttps =
+      !isHttpsRequest(req) &&
+      ((req.headers['x-forwarded-proto'] && rawProto === 'http' && !isLocalLoopback) ||
+       (process.env.FORCE_HTTPS === 'true' && !isLocalLoopback));
+    if (shouldForceHttps) {
+      res.writeHead(301, {
+        Location: `https://${rawHost}${req.url}`,
+        'Cache-Control': 'no-store'
+      });
+      return res.end();
+    }
+
     const reqOrigin = (process.env.PUBLIC_URL || `${rawProto}://${rawHost}`).replace(/\/+$/, '');
     const reqUrl = new URL(req.url, reqOrigin);
     const pathname = reqUrl.pathname;
     const corsHeaders = resolveCorsHeaders(req, options);
+    const clientIp = getClientIp(req);
 
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, { ...corsHeaders, 'Content-Length': 0 });
+      res.writeHead(204, { ...buildSecurityHeaders(req), ...corsHeaders, 'Content-Length': 0 });
       return res.end();
     }
 
     const sendApiJson = (statusCode, data, extraHeaders = {}) =>
-      sendJson(res, statusCode, data, { ...corsHeaders, ...extraHeaders });
+      sendJson(res, statusCode, data, { ...corsHeaders, ...extraHeaders }, req);
 
     try {
+      // Global rate limiting across all API endpoints (default 100 req/min per IP)
+      if (pathname.startsWith('/api/')) {
+        const globalRate = apiLimiter.check(clientIp);
+        if (!globalRate.allowed) {
+          return sendApiJson(
+            429,
+            { ok: false, error: 'Too many requests. Please slow down and try again shortly.' },
+            { 'Retry-After': String(globalRate.retryAfterSeconds) }
+          );
+        }
+      }
+
+      // CSRF token endpoint (issues double-submit HMAC cookie + JSON token)
+      if (req.method === 'GET' && pathname === '/api/csrf-token') {
+        const csrfToken = generateCsrfToken(getJwtSecret());
+        const isSecure = isHttpsRequest(req);
+        const sameSite = isSecure && Boolean(req.headers.origin) && !String(req.headers.origin).includes(String(req.headers.host || '')) ? 'None' : 'Lax';
+        return sendApiJson(
+          200,
+          { ok: true, csrfToken },
+          { 'Set-Cookie': buildCsrfCookieHeader(csrfToken, { isSecure, sameSite }) }
+        );
+      }
+
+      // Enforce CSRF verification on all state-changing API routes
+      if (pathname.startsWith('/api/') && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+        if (!validateCsrfForRequest(req)) {
+          return sendApiJson(403, { ok: false, error: 'Invalid or missing CSRF token. Please refresh and try again.' });
+        }
+      }
+
       // ── Auth: Sign Up (Creates user in SQLite + sets httpOnly JWT cookie) ─
       if (req.method === 'POST' && pathname === '/api/auth/signup') {
-        const rate = signupLimiter.check(getClientIp(req));
+        const rate = signupLimiter.check(clientIp);
         if (!rate.allowed) {
           return sendApiJson(
             429,
@@ -790,24 +1004,14 @@ function createAppServer(options = {}) {
 
         const passwordHash = await hashPassword(validation.data.password);
         const created = createUser(db, { ...validation.data, passwordHash });
-        const token = signJwt({ sub: created.id, email: created.email }, getJwtSecret());
-        const cookie = buildSessionCookie(req, token);
+        const { token, cookie } = issueUserSession(req, created);
         const isCapacitorClient = req.headers['x-aegis-client'] === 'capacitor';
         const bodyOut = isCapacitorClient ? { ok: true, user: toPublicUser(created), token } : { ok: true, user: toPublicUser(created) };
         return sendApiJson(201, bodyOut, { 'Set-Cookie': cookie });
       }
 
-      // ── Auth: Login (Rate-limited, verifies bcrypt hash, sets httpOnly JWT) ─
+      // ── Auth: Login (Lockout 5 attempts / 15m, CAPTCHA after 3, uniform error) ─
       if (req.method === 'POST' && pathname === '/api/auth/login') {
-        const rate = loginLimiter.check(getClientIp(req));
-        if (!rate.allowed) {
-          return sendApiJson(
-            429,
-            { ok: false, error: `Too many login attempts. Please wait ${rate.retryAfterSeconds}s and retry.` },
-            { 'Retry-After': String(rate.retryAfterSeconds) }
-          );
-        }
-
         let body;
         try {
           body = await readJsonBody(req);
@@ -815,43 +1019,144 @@ function createAppServer(options = {}) {
           return sendApiJson(400, { ok: false, error: err.message });
         }
 
+        const emailRaw = String(body?.email || '').trim().toLowerCase();
+        const passwordRaw = typeof body?.password === 'string' ? body.password : '';
+        const captchaToken = String(body?.captchaToken || '').trim();
+        const turnstileSiteKey = (options.turnstileSiteKey ?? process.env.TURNSTILE_SITE_KEY ?? '').trim();
+        const turnstileSecretKey = (options.turnstileSecretKey ?? process.env.TURNSTILE_SECRET_KEY ?? '').trim();
+
+        const preStatus = loginLockout.getStatus(emailRaw, clientIp);
+        if (preStatus.locked) {
+          appendFailedLoginLog({
+            timestamp: new Date().toISOString(),
+            ip: clientIp,
+            email: emailRaw || '(empty)',
+            reason: 'account_or_ip_locked',
+            failedCount: preStatus.failedCount,
+            locked: true
+          });
+          return sendApiJson(
+            429,
+            {
+              ok: false,
+              error: 'Too many attempts. Try again in 15 minutes.',
+              locked: true,
+              captchaRequired: true,
+              turnstileSiteKey,
+              retryAfterSeconds: preStatus.retryAfterSeconds
+            },
+            { 'Retry-After': String(preStatus.retryAfterSeconds) }
+          );
+        }
+
+        if (preStatus.captchaRequired && (turnstileSecretKey || typeof options.verifyCaptcha === 'function')) {
+          const captchaOk = typeof options.verifyCaptcha === 'function'
+            ? await options.verifyCaptcha({ token: captchaToken, remoteIp: clientIp })
+            : await verifyTurnstileToken({ secretKey: turnstileSecretKey, token: captchaToken, remoteIp: clientIp });
+          if (!captchaOk) {
+            appendFailedLoginLog({
+              timestamp: new Date().toISOString(),
+              ip: clientIp,
+              email: emailRaw || '(empty)',
+              reason: 'captcha_failed',
+              failedCount: preStatus.failedCount,
+              locked: false
+            });
+            return sendApiJson(403, {
+              ok: false,
+              error: 'Please complete the CAPTCHA verification.',
+              captchaRequired: true,
+              turnstileSiteKey
+            });
+          }
+        }
+
         const validation = validateLoginInput(body);
-        if (!validation.valid) {
-          return sendApiJson(400, { ok: false, error: validation.error, fieldErrors: validation.fieldErrors });
+        const user = validation.valid ? findUserByEmail(db, validation.data.email) : null;
+        const validPass = user ? await verifyPassword(passwordRaw, user.password_hash) : false;
+
+        if (!validation.valid || !user || !validPass) {
+          const failState = loginLockout.recordFailure(emailRaw, clientIp);
+          const failDelay = typeof options.failDelayMs === 'number'
+            ? options.failDelayMs
+            : Math.min(2000, 400 * failState.failedCount);
+          if (failDelay > 0) {
+            await new Promise((r) => setTimeout(r, failDelay));
+          }
+
+          appendFailedLoginLog({
+            timestamp: new Date().toISOString(),
+            ip: clientIp,
+            email: emailRaw || '(empty)',
+            reason: 'invalid_credentials',
+            failedCount: failState.failedCount,
+            locked: failState.locked
+          });
+          console.warn(`[AUTH] Failed login from ${clientIp} for ${emailRaw || '(empty)'} (count=${failState.failedCount}, locked=${failState.locked})`);
+
+          if (failState.shouldAlertAdmin) {
+            sendSecurityBurstAlert({ ip: clientIp, email: emailRaw, burstCount: failState.burstCount });
+          }
+
+          if (failState.locked) {
+            return sendApiJson(
+              429,
+              {
+                ok: false,
+                error: 'Too many attempts. Try again in 15 minutes.',
+                locked: true,
+                captchaRequired: true,
+                turnstileSiteKey,
+                retryAfterSeconds: failState.retryAfterSeconds
+              },
+              { 'Retry-After': String(failState.retryAfterSeconds) }
+            );
+          }
+
+          return sendApiJson(401, {
+            ok: false,
+            error: 'Invalid credentials',
+            captchaRequired: failState.captchaRequired,
+            turnstileSiteKey: failState.captchaRequired ? turnstileSiteKey : '',
+            attemptsRemaining: failState.attemptsRemaining
+          });
         }
 
-        const user = findUserByEmail(db, validation.data.email);
-        const validPass = user ? await verifyPassword(validation.data.password, user.password_hash) : false;
-        if (!user || !validPass) {
-          return sendApiJson(401, { ok: false, error: 'Invalid email or password.' });
-        }
-
-        const token = signJwt({ sub: user.id, email: user.email }, getJwtSecret());
-        const cookie = buildSessionCookie(req, token);
+        loginLockout.recordSuccess(user.email);
+        const { token, cookie } = issueUserSession(req, user);
         const isCapacitorClient = req.headers['x-aegis-client'] === 'capacitor';
         const bodyOut = isCapacitorClient ? { ok: true, user: toPublicUser(user), token } : { ok: true, user: toPublicUser(user) };
         return sendApiJson(200, bodyOut, { 'Set-Cookie': cookie });
       }
 
-      // ── Auth: Logout ───────────────────────────────────────────────────────
+      // ── Auth: Logout (clears cookie AND revokes SQLite session) ────────────
       if (req.method === 'POST' && pathname === '/api/auth/logout') {
+        const token = extractAuthToken(req);
+        if (token) {
+          const payload = verifyJwt(token, getJwtSecret());
+          if (payload && payload.jti) {
+            revokeSession(db, payload.jti);
+          }
+        }
         const clearCookie = buildClearAuthCookieHeader({ isSecure: isHttpsRequest(req) });
         return sendApiJson(200, { ok: true }, { 'Set-Cookie': clearCookie });
       }
 
-      // ── Auth: Current Session Profile ──────────────────────────────────────
+      // ── Auth: Current Session Profile (30m idle expiration enforced) ───────
       if (req.method === 'GET' && pathname === '/api/auth/me') {
-        const user = getAuthenticatedUser(req);
-        if (!user) {
-          return sendApiJson(401, { ok: false, error: 'Not authenticated.' });
+        const auth = getAuthenticatedSession(req);
+        if (!auth) {
+          const clearCookie = buildClearAuthCookieHeader({ isSecure: isHttpsRequest(req) });
+          return sendApiJson(401, { ok: false, error: 'Not authenticated.' }, { 'Set-Cookie': clearCookie });
         }
-        return sendApiJson(200, { ok: true, user: toPublicUser(user) });
+        const extra = auth.refreshedCookie ? { 'Set-Cookie': auth.refreshedCookie } : {};
+        return sendApiJson(200, { ok: true, user: toPublicUser(auth.user) }, extra);
       }
 
       // ── Auth: Update Logged-In User Emergency Profile ──────────────────────
       if ((req.method === 'PUT' || req.method === 'POST') && pathname === '/api/auth/profile') {
-        const user = getAuthenticatedUser(req);
-        if (!user) {
+        const auth = getAuthenticatedSession(req);
+        if (!auth) {
           return sendApiJson(401, { ok: false, error: 'Authentication required.' });
         }
         let body;
@@ -864,20 +1169,22 @@ function createAppServer(options = {}) {
         if (!validation.valid) {
           return sendApiJson(400, { ok: false, error: validation.error, fieldErrors: validation.fieldErrors });
         }
-        const updated = updateUserProfile(db, user.id, validation.data);
-        return sendApiJson(200, { ok: true, user: toPublicUser(updated) });
+        const updated = updateUserProfile(db, auth.user.id, validation.data);
+        const extra = auth.refreshedCookie ? { 'Set-Cookie': auth.refreshedCookie } : {};
+        return sendApiJson(200, { ok: true, user: toPublicUser(updated) }, extra);
       }
 
-      // ── Authenticated SOS Event History (Admin sees all; user sees own) ────
+      // ── Authenticated SOS Event History (strictly scoped to user.id) ───────
       if (req.method === 'GET' && pathname === '/api/sos-events') {
-        const user = getAuthenticatedUser(req);
-        if (!user) {
+        const auth = getAuthenticatedSession(req);
+        if (!auth) {
           return sendApiJson(401, { ok: false, error: 'Authentication required.' });
         }
         const adminEmail = ((options.recipientEmail || process.env.ADMIN_EMAIL || process.env.SOS_RECIPIENT_EMAIL || '').trim()).toLowerCase();
-        const isAdmin = Boolean(adminEmail && user.email.toLowerCase() === adminEmail);
-        const events = isAdmin ? listAllSosEvents(db, 50) : listSosEventsByUser(db, user.id, 20);
-        return sendApiJson(200, { ok: true, isAdmin, events });
+        const isAdmin = Boolean(adminEmail && auth.user.email.toLowerCase() === adminEmail);
+        const events = isAdmin ? listAllSosEvents(db, 50) : listSosEventsByUser(db, auth.user.id, 20);
+        const extra = auth.refreshedCookie ? { 'Set-Cookie': auth.refreshedCookie } : {};
+        return sendApiJson(200, { ok: true, isAdmin, events }, extra);
       }
 
       // ── SOS Real-Time Email Notification Endpoint (Authenticated) ──────────
@@ -1010,8 +1317,8 @@ function createAppServer(options = {}) {
             html: emailContent.html,
             text: emailContent.text,
             endpointUrl: resendEndpoint,
-            timeoutMs: options.providerTimeoutMs ?? 1700,
-            maxRetries: options.maxRetries ?? 1
+            timeoutMs: options.providerTimeoutMs ?? 6500,
+            maxRetries: options.maxRetries ?? 2
           });
         } else if (useGmailSmtp) {
           result = await sendViaSmtp({
@@ -1024,7 +1331,7 @@ function createAppServer(options = {}) {
             subject: emailContent.subject,
             html: emailContent.html,
             text: emailContent.text,
-            timeoutMs: options.providerTimeoutMs ?? 3500,
+            timeoutMs: options.providerTimeoutMs ?? 6500,
             rejectUnauthorized: options.smtpRejectUnauthorized ?? true
           });
         } else if (useEmailJS) {
@@ -1040,7 +1347,7 @@ function createAppServer(options = {}) {
             alertId,
             data,
             endpointUrl: emailJsEndpoint,
-            timeoutMs: options.providerTimeoutMs ?? 3500
+            timeoutMs: options.providerTimeoutMs ?? 6500
           });
         } else {
           result = await sendViaFormspree({
@@ -1050,7 +1357,7 @@ function createAppServer(options = {}) {
             text: emailContent.text,
             alertId,
             data,
-            timeoutMs: options.providerTimeoutMs ?? 3500
+            timeoutMs: options.providerTimeoutMs ?? 6500
           });
         }
 
@@ -1172,7 +1479,8 @@ function createAppServer(options = {}) {
           publicUrl: (process.env.PUBLIC_URL || reqOrigin).replace(/\/+$/, ''),
           emailConfigured: activeProvider !== 'none',
           emailProvider: activeProvider,
-          geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim())
+          geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+          turnstileConfigured: Boolean((options.turnstileSiteKey ?? process.env.TURNSTILE_SITE_KEY ?? '').trim())
         });
       }
 
@@ -1210,6 +1518,7 @@ function createAppServer(options = {}) {
           });
           const rawText = await apiRes.text();
           res.writeHead(apiRes.status, {
+            ...buildSecurityHeaders(req),
             ...corsHeaders,
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store'
@@ -1224,7 +1533,7 @@ function createAppServer(options = {}) {
 
       // ── Static File Server ─────────────────────────────────────────────────
       if (req.method !== 'GET' && req.method !== 'HEAD') {
-        res.writeHead(405);
+        res.writeHead(405, buildSecurityHeaders(req));
         return res.end();
       }
 
@@ -1245,13 +1554,13 @@ function createAppServer(options = {}) {
         normalized.startsWith('node_modules') ||
         BLOCKED_FILES.has(normalized.toLowerCase())
       ) {
-        res.writeHead(403);
+        res.writeHead(403, buildSecurityHeaders(req));
         return res.end('Forbidden');
       }
 
       const filePath = path.join(ROOT_DIR, normalized);
       if (!filePath.startsWith(ROOT_DIR) || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-        res.writeHead(404);
+        res.writeHead(404, buildSecurityHeaders(req));
         return res.end('Not Found');
       }
 
@@ -1259,11 +1568,9 @@ function createAppServer(options = {}) {
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
       const content = fs.readFileSync(filePath);
       res.writeHead(200, {
+        ...buildSecurityHeaders(req),
         'Content-Type': mime,
         'Cache-Control': 'no-cache',
-        'X-Content-Type-Options': 'nosniff',
-        'X-Frame-Options': 'SAMEORIGIN',
-        'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Content-Length': content.length
       });
       return res.end(req.method === 'HEAD' ? undefined : content);
