@@ -1,4 +1,10 @@
 .env
 node_modules/
 logs/
+data/
+www/
+android/app/build/
+android/.gradle/
+*.keystore
+*.jks
 .tools/

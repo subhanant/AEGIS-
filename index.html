@@ -3,16 +3,20 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description"
     content="AEGIS – Advanced Emergency Guardian & Intelligent Safety. Your Safety. Our Priority. A smarter shield for everyone, everywhere.">
-  <meta name="theme-color" content="#f4f8ff">
+  <meta name="theme-color" content="#dc2626">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="AEGIS">
   <title>AEGIS – Advanced Emergency Guardian &amp; Intelligent Safety</title>
 
   <!-- Web App Manifest for PWA Setup -->
   <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="logo.png">
-  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 
   <!-- Google Fonts Outfit & Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -37,7 +41,163 @@
   <!-- Full-screen Emergency Strobe Flasher Overlay (Hidden by default) -->
   <div id="strobe-overlay" class="strobe-overlay"></div>
 
-  <!-- Main Application Wrapper -->
+  <!-- Authentication Entry Screen (Shown first for unauthenticated users) -->
+  <section id="auth-screen" class="auth-screen" aria-label="AEGIS Account Authentication">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="logo.png" alt="AEGIS Logo" class="brand-logo">
+        <div>
+          <h1>AEG<span>i</span>S</h1>
+          <p class="brand-tagline">Your Safety. Our Priority.</p>
+        </div>
+      </div>
+      <p class="auth-intro">Sign in or create your emergency safety profile to access the SOS panic shield.</p>
+
+      <button type="button" id="auth-pwa-install-btn" class="auth-install-btn" style="display:none;">
+        <i data-lucide="download"></i>
+        <span>Install AEGIS App</span>
+      </button>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" id="auth-tab-login" class="auth-tab active" role="tab" aria-selected="true">Login</button>
+        <button type="button" id="auth-tab-signup" class="auth-tab" role="tab" aria-selected="false">Sign Up</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" class="auth-form" novalidate>
+        <div id="login-form-error" class="auth-alert" role="alert" style="display:none;"></div>
+
+        <div class="auth-field">
+          <label for="login-email">Email Address <span class="req-star">*</span></label>
+          <input type="email" id="login-email" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+          <span id="login-email-error" class="field-error" aria-live="polite"></span>
+        </div>
+
+        <div class="auth-field">
+          <label for="login-password">Password <span class="req-star">*</span></label>
+          <div class="password-input-wrap">
+            <input type="password" id="login-password" class="auth-input" placeholder="Enter your password" autocomplete="current-password" required>
+            <button type="button" class="toggle-pw-btn" data-target="login-password" aria-label="Show password">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+          <span id="login-password-error" class="field-error" aria-live="polite"></span>
+        </div>
+
+        <button type="submit" id="login-submit-btn" class="auth-submit-btn">
+          <span class="btn-spinner" style="display:none;" aria-hidden="true"></span>
+          <span class="btn-label">Log In to AEGIS</span>
+        </button>
+
+        <p class="auth-switch-hint">
+          New to AEGIS? <button type="button" id="switch-to-signup" class="auth-link-btn">Create an account</button>
+        </p>
+      </form>
+
+      <!-- Sign Up Form -->
+      <form id="signup-form" class="auth-form" style="display:none;" novalidate>
+        <div id="signup-form-error" class="auth-alert" role="alert" style="display:none;"></div>
+
+        <div class="auth-grid-2">
+          <div class="auth-field">
+            <label for="signup-fullname">Full Name <span class="req-star">*</span></label>
+            <input type="text" id="signup-fullname" class="auth-input" placeholder="Alex Morgan" autocomplete="name" required>
+            <span id="signup-fullname-error" class="field-error" aria-live="polite"></span>
+          </div>
+          <div class="auth-field">
+            <label for="signup-phone">Phone Number <span class="req-star">*</span></label>
+            <input type="tel" id="signup-phone" class="auth-input" placeholder="+1 555 234 5678" autocomplete="tel" required>
+            <span id="signup-phone-error" class="field-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="signup-email">Email Address <span class="req-star">*</span></label>
+          <input type="email" id="signup-email" class="auth-input" placeholder="you@example.com" autocomplete="email" required>
+          <span id="signup-email-error" class="field-error" aria-live="polite"></span>
+        </div>
+
+        <div class="auth-grid-2">
+          <div class="auth-field">
+            <label for="signup-password">Password (min 8 chars) <span class="req-star">*</span></label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-password" class="auth-input" placeholder="Min 8 characters" autocomplete="new-password" required>
+              <button type="button" class="toggle-pw-btn" data-target="signup-password" aria-label="Show password">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+            <span id="signup-password-error" class="field-error" aria-live="polite"></span>
+          </div>
+          <div class="auth-field">
+            <label for="signup-confirm-password">Confirm Password <span class="req-star">*</span></label>
+            <div class="password-input-wrap">
+              <input type="password" id="signup-confirm-password" class="auth-input" placeholder="Repeat password" autocomplete="new-password" required>
+              <button type="button" class="toggle-pw-btn" data-target="signup-confirm-password" aria-label="Show confirm password">
+                <i data-lucide="eye"></i>
+              </button>
+            </div>
+            <span id="signup-confirm-password-error" class="field-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div class="auth-section-divider">Emergency Contact Details</div>
+        <div class="auth-grid-2">
+          <div class="auth-field">
+            <label for="signup-emergency-name">Contact Name <span class="req-star">*</span></label>
+            <input type="text" id="signup-emergency-name" class="auth-input" placeholder="Parent / Partner / Guardian" required>
+            <span id="signup-emergency-name-error" class="field-error" aria-live="polite"></span>
+          </div>
+          <div class="auth-field">
+            <label for="signup-emergency-phone">Contact Phone <span class="req-star">*</span></label>
+            <input type="tel" id="signup-emergency-phone" class="auth-input" placeholder="+1 555 987 6543" required>
+            <span id="signup-emergency-phone-error" class="field-error" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <details class="auth-optional-group">
+          <summary>Optional Medical &amp; Address Details (Recommended for SOS)</summary>
+          <div class="auth-optional-body">
+            <div class="auth-grid-2">
+              <div class="auth-field">
+                <label for="signup-blood-group">Blood Group</label>
+                <select id="signup-blood-group" class="auth-input">
+                  <option value="">Select (Optional)</option>
+                  <option value="A+">A+</option>
+                  <option value="A-">A-</option>
+                  <option value="B+">B+</option>
+                  <option value="B-">B-</option>
+                  <option value="AB+">AB+</option>
+                  <option value="AB-">AB-</option>
+                  <option value="O+">O+</option>
+                  <option value="O-">O-</option>
+                </select>
+              </div>
+              <div class="auth-field">
+                <label for="signup-medical">Medical Conditions / Allergies</label>
+                <input type="text" id="signup-medical" class="auth-input" placeholder="Asthma, penicillin allergy...">
+              </div>
+            </div>
+            <div class="auth-field">
+              <label for="signup-address">Home Address</label>
+              <input type="text" id="signup-address" class="auth-input" placeholder="Street, city, landmark" autocomplete="street-address">
+            </div>
+          </div>
+        </details>
+
+        <button type="submit" id="signup-submit-btn" class="auth-submit-btn">
+          <span class="btn-spinner" style="display:none;" aria-hidden="true"></span>
+          <span class="btn-label">Create Account &amp; Enter AEGIS</span>
+        </button>
+
+        <p class="auth-switch-hint">
+          Already registered? <button type="button" id="switch-to-login" class="auth-link-btn">Log in here</button>
+        </p>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main Application Wrapper (Protected — visible after login) -->
+  <div id="main-app-shell" class="app-shell" style="display:none;">
   <div class="app-container">
 
     <!-- Top Header Area -->
@@ -50,16 +210,21 @@
             <p class="brand-tagline">Your Safety. Our Priority.</p>
           </div>
         </div>
-        <div style="display: flex; gap: 0.5rem; align-items: center;">
+        <div class="header-actions-row">
           <button id="pwa-install-btn" class="connection-pill"
             style="display: none; background: rgba(225, 29, 72, 0.15); border-color: rgba(225, 29, 72, 0.3); color: var(--color-sos); cursor: pointer; gap: 0.35rem;">
             <i data-lucide="download"></i>
             <span>Install App</span>
           </button>
+          <span id="auth-user-pill" class="user-profile-pill" style="display:none;"></span>
           <div id="connection-pill" class="connection-pill online">
             <i data-lucide="radio"></i>
             <span>Checking DB...</span>
           </div>
+          <button id="logout-btn" type="button" class="logout-btn" title="Log out" aria-label="Log out">
+            <i data-lucide="log-out"></i>
+            <span>Logout</span>
+          </button>
         </div>
       </div>
 
@@ -87,9 +252,21 @@
       <div class="directory-header-row">
         <h2 class="category-title">
           <i data-lucide="phone-call" style="color: var(--color-sos);"></i>
-          National Helplines
+          <span>Global Helplines</span>
         </h2>
-        <span id="directory-count" class="directory-count-pill">17 services</span>
+        <div class="directory-controls-row">
+          <select id="region-select" class="region-select" aria-label="Select country or region">
+            <option value="global">🌐 International</option>
+            <option value="in">🇮🇳 India</option>
+            <option value="us">🇺🇸 USA &amp; Canada</option>
+            <option value="uk">🇬🇧 United Kingdom</option>
+            <option value="eu">🇪🇺 European Union</option>
+            <option value="au">🇦🇺 Australia</option>
+            <option value="ae">🇦🇪 UAE</option>
+            <option value="jp">🇯🇵 Japan</option>
+          </select>
+          <span id="directory-count" class="directory-count-pill">17 services</span>
+        </div>
       </div>
 
       <div class="filter-chips" id="category-filters" role="tablist" aria-label="Filter emergency categories">
@@ -200,16 +377,35 @@
             </div>
 
             <p class="email-recipient-line">
-              Recipient: <strong>Protected Emergency Contact</strong>
+              Recipient: <strong>Emergency Admin Dispatch</strong>
             </p>
 
-            <details class="sos-profile-details">
-              <summary>Your Details (Optional)</summary>
-              <div class="sos-profile-fields">
-                <input type="text" id="user-name-input" class="sos-profile-input" placeholder="Your Name" autocomplete="name">
-                <input type="email" id="user-email-input" class="sos-profile-input" placeholder="Your Email" autocomplete="email">
-                <input type="tel" id="user-phone-input" class="sos-profile-input" placeholder="Your Phone Number" autocomplete="tel">
-              </div>
+            <div id="sos-profile-summary" class="sos-profile-summary">
+              Loading your emergency profile...
+            </div>
+
+            <details id="edit-profile-details" class="sos-profile-details">
+              <summary>Update Phone, Emergency Contact &amp; Medical Info</summary>
+              <form id="profile-edit-form" class="sos-profile-fields" novalidate>
+                <input type="text" id="edit-fullname" class="sos-profile-input" placeholder="Full Name" required>
+                <input type="tel" id="edit-phone" class="sos-profile-input" placeholder="Your Phone (+country code)" required>
+                <input type="text" id="edit-emergency-name" class="sos-profile-input" placeholder="Emergency Contact Name" required>
+                <input type="tel" id="edit-emergency-phone" class="sos-profile-input" placeholder="Emergency Contact Phone" required>
+                <select id="edit-blood-group" class="sos-profile-input">
+                  <option value="">Blood Group (Optional)</option>
+                  <option value="A+">A+</option>
+                  <option value="A-">A-</option>
+                  <option value="B+">B+</option>
+                  <option value="B-">B-</option>
+                  <option value="AB+">AB+</option>
+                  <option value="AB-">AB-</option>
+                  <option value="O+">O+</option>
+                  <option value="O-">O-</option>
+                </select>
+                <input type="text" id="edit-medical" class="sos-profile-input" placeholder="Medical Conditions / Allergies">
+                <input type="text" id="edit-address" class="sos-profile-input" placeholder="Home Address">
+                <button type="submit" id="profile-save-btn" class="location-btn" style="width:100%;">Save Emergency Profile</button>
+              </form>
             </details>
 
             <div style="display: flex; gap: 0.5rem; flex-direction: column; margin-top: auto;">
@@ -217,8 +413,16 @@
                 <i data-lucide="send"></i>
                 <span>Send SOS Alert Now</span>
               </button>
+              <button id="sos-retry-btn" type="button" class="location-btn sos-retry-btn" style="display:none; width:100%;">
+                <i data-lucide="rotate-cw"></i>
+                <span>Failed – Retry SOS Alert</span>
+              </button>
               <div id="offline-queue-badge" class="offline-queue-badge" style="display: none;">
               </div>
+            </div>
+            <div id="sos-history-box" class="sos-history-box" style="display:none;">
+              <div class="sos-history-title">Recent SOS Events</div>
+              <ul id="sos-history-list" class="sos-history-list"></ul>
             </div>
           </div>
         </div>
@@ -543,7 +747,7 @@
           <div class="ai-msg-avatar">✦</div>
           <div class="ai-msg-bubble">
             <p><strong>Gemini AI — Issues &amp; Recovery</strong></p>
-            <p style="margin-top:0.3rem;">Describe your injury, health issue, medicine, or recovery question and I'll help step by step. Call <strong>112</strong> first for life-threatening emergencies.</p>
+            <p style="margin-top:0.3rem;">Describe your injury, health issue, medicine, or recovery question and I'll help step by step. Call your local emergency number (<strong>112 / 911 / 999</strong>) first for life-threatening emergencies.</p>
           </div>
         </div>
       </div>
@@ -558,7 +762,21 @@
       </div>
 
       <!-- AI Disclaimer -->
-      <p class="ai-disclaimer">Informational guidance only — call 112 in emergencies.</p>
+      <p class="ai-disclaimer">Informational guidance only — call local emergency services (112 / 911 / 999) in crises.</p>
+    </div>
+  </div>
+  </div><!-- /#main-app-shell -->
+
+  <!-- SOS Accidental-Press Confirmation Countdown Modal -->
+  <div id="sos-confirm-modal" class="sos-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="sos-confirm-heading" style="display:none;">
+    <div class="sos-confirm-card">
+      <div class="sos-confirm-badge">EMERGENCY CONFIRMATION</div>
+      <h2 id="sos-confirm-heading">Sending SOS Alert in <span id="sos-countdown-num">3</span>s</h2>
+      <p>Your profile, emergency contact, and live GPS location will be dispatched to the emergency admin.</p>
+      <div class="sos-confirm-actions">
+        <button type="button" id="sos-confirm-send-btn" class="sos-confirm-send-btn">Send Help Request Now</button>
+        <button type="button" id="sos-confirm-cancel-btn" class="sos-confirm-cancel-btn">Cancel SOS</button>
+      </div>
     </div>
   </div>
 
@@ -568,8 +786,9 @@
     <span class="toast-text">Action successful</span>
   </div>
 
-  <!-- Lucide Icons Library and Core Application Script -->
+  <!-- Lucide Icons Library, Runtime Config, and Core Application Script -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="app-config.js"></script>
   <script src="app.js"></script>
 </body>
 

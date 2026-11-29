@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: aegis-emergency
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev && npm run build
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        value: /var/data/aegis.db
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SOS_FROM_EMAIL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+    disk:
+      name: aegis-sqlite-data
+      mountPath: /var/data
+      sizeGB: 1

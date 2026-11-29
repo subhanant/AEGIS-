@@ -1,8 +1,7 @@
 // AEGIS – Advanced Emergency Guardian & Intelligent Safety
 // Handles directories, search, siren synthesizers, GPS localizer, and SOS alerts.
 
-// 1. Database of Indian Emergency Numbers
-const EMERGENCY_DIRECTORY = [
+const INDIA_DIRECTORY = [
   {
     name: "Integrated National Emergency Line",
     number: "112",
@@ -123,6 +122,85 @@ const EMERGENCY_DIRECTORY = [
     icon: "dog"
   }
 ];
+const REGIONAL_DIRECTORIES = {
+  global: [
+    { name: "International GSM Emergency", number: "112", category: "sos", desc: "Works on mobile networks in Europe, India, and 80+ countries worldwide.", icon: "phone" },
+    { name: "North America Emergency", number: "911", category: "sos", desc: "Unified police, fire, and ambulance line in USA, Canada, and Mexico.", icon: "shield" },
+    { name: "UK / Commonwealth Emergency", number: "999", category: "sos", desc: "Emergency dispatch in the United Kingdom, UAE, Hong Kong, Malaysia, Singapore.", icon: "phone-call" },
+    { name: "Australia Emergency (Triple Zero)", number: "000", category: "sos", desc: "Police, fire, and ambulance across all Australian states.", icon: "ambulance" },
+    { name: "EU / UK Medical Helpline", number: "116117", category: "medical", desc: "Non-life-threatening urgent medical on-call support across Europe.", icon: "activity" },
+    { name: "Global Suicide & Crisis (US/CA)", number: "988", category: "medical", desc: "24/7 confidential mental health & crisis support in North America.", icon: "smile" },
+    { name: "European Child Helpline", number: "116111", category: "women", desc: "Free support line for children and youth in distress across the EU.", icon: "heart" },
+    { name: "Missing Children Europe", number: "116000", category: "women", desc: "24/7 hotline to report missing children across European member states.", icon: "alert-triangle" }
+  ],
+  in: INDIA_DIRECTORY,
+  us: [
+    { name: "Emergency Services (Police/Fire/EMS)", number: "911", category: "sos", desc: "24/7 national emergency dispatch across the United States and Canada.", icon: "phone" },
+    { name: "Suicide & Crisis Lifeline", number: "988", category: "medical", desc: "24/7 free, confidential mental health & crisis support (call or text).", icon: "smile" },
+    { name: "Poison Control Center", number: "1-800-222-1222", category: "medical", desc: "24/7 emergency poison and toxin guidance.", icon: "skull" },
+    { name: "National Domestic Violence Hotline", number: "1-800-799-7233", category: "women", desc: "24/7 confidential support and safety planning.", icon: "sparkles" },
+    { name: "Childhelp National Hotline", number: "1-800-422-4453", category: "women", desc: "24/7 crisis intervention and child protection assistance.", icon: "heart" },
+    { name: "Non-Emergency Municipal Services", number: "311", category: "utility", desc: "Local non-emergency police, road hazards, and city assistance.", icon: "landmark" }
+  ],
+  uk: [
+    { name: "Emergency Services (999)", number: "999", category: "sos", desc: "UK Police, Ambulance, Fire & Coastguard emergency dispatch.", icon: "phone" },
+    { name: "European Emergency Line", number: "112", category: "sos", desc: "Works across the UK and all EU countries from any mobile phone.", icon: "shield" },
+    { name: "NHS Non-Emergency Medical", number: "111", category: "medical", desc: "24/7 urgent medical advice when it is not a 999 emergency.", icon: "activity" },
+    { name: "Samaritans Crisis Support", number: "116123", category: "medical", desc: "Free 24/7 confidential emotional support helpline.", icon: "smile" },
+    { name: "National Domestic Abuse Helpline", number: "0808-2000-247", category: "women", desc: "Free 24/7 support operated by Refuge.", icon: "sparkles" },
+    { name: "Non-Emergency Police", number: "101", category: "safety", desc: "Report non-urgent crime or safety concerns across the UK.", icon: "user-check" }
+  ],
+  eu: [
+    { name: "EU Universal Emergency Number", number: "112", category: "sos", desc: "Free 24/7 police, ambulance, and fire across all 27 EU countries.", icon: "phone" },
+    { name: "Medical On-Call Service", number: "116117", category: "medical", desc: "Urgent out-of-hours medical care helpline across EU states.", icon: "activity" },
+    { name: "Emotional Support Helpline", number: "116123", category: "medical", desc: "EU-wide harmonized emotional support and crisis counseling.", icon: "smile" },
+    { name: "Child Helpline", number: "116111", category: "women", desc: "Free confidential support for children and young people.", icon: "heart" },
+    { name: "Missing Children Hotline", number: "116000", category: "women", desc: "24/7 European hotline for missing children reports.", icon: "alert-triangle" }
+  ],
+  au: [
+    { name: "Triple Zero Emergency", number: "000", category: "sos", desc: "Police, Fire, and Ambulance anywhere in Australia.", icon: "phone" },
+    { name: "Mobile Emergency Line", number: "112", category: "sos", desc: "Works on GSM mobile phones even when outside your carrier network.", icon: "shield" },
+    { name: "Lifeline Crisis Support", number: "13-11-14", category: "medical", desc: "24/7 national crisis support and suicide prevention.", icon: "smile" },
+    { name: "Poisons Information Centre", number: "13-11-26", category: "medical", desc: "24/7 toxicology & poisoning advice across Australia.", icon: "skull" },
+    { name: "1800RESPECT Support", number: "1800-737-732", category: "women", desc: "24/7 domestic, family, and sexual violence counseling.", icon: "sparkles" }
+  ],
+  ae: [
+    { name: "UAE Police Emergency", number: "999", category: "sos", desc: "Immediate police dispatch across the United Arab Emirates.", icon: "shield" },
+    { name: "National Ambulance", number: "998", category: "medical", desc: "24/7 emergency medical and ambulance dispatch in the UAE.", icon: "ambulance" },
+    { name: "Civil Defence / Fire", number: "997", category: "sos", desc: "24/7 fire and rescue services across the UAE.", icon: "flame" },
+    { name: "Coast Guard Rescue", number: "996", category: "safety", desc: "Maritime distress and coast guard emergency dispatch.", icon: "landmark" }
+  ],
+  jp: [
+    { name: "Japan Police Emergency", number: "110", category: "sos", desc: "24/7 nationwide police emergency hotline in Japan.", icon: "shield" },
+    { name: "Fire & Ambulance", number: "119", category: "medical", desc: "24/7 medical ambulance and fire rescue in Japan.", icon: "ambulance" },
+    { name: "Maritime Emergency", number: "118", category: "safety", desc: "Japan Coast Guard emergency reporting number.", icon: "landmark" },
+    { name: "Tokyo Medical Advice", number: "#7119", category: "medical", desc: "24/7 consultation to check whether to call an ambulance.", icon: "activity" }
+  ]
+};
+const EMERGENCY_DIRECTORY = REGIONAL_DIRECTORIES.global;
+
+function detectDefaultRegion() {
+  try {
+    const saved = localStorage.getItem('aegis_region');
+    if (saved && REGIONAL_DIRECTORIES[saved]) return saved;
+    const tz = (Intl.DateTimeFormat().resolvedOptions().timeZone || '').toLowerCase();
+    const lang = (navigator.language || '').toLowerCase();
+    if (tz.includes('kolkata') || tz.includes('calcutta') || lang.endsWith('-in')) return 'in';
+    if (tz.startsWith('america/')) return 'us';
+    if (tz.includes('london') || lang === 'en-gb') return 'uk';
+    if (tz.startsWith('australia/') || lang === 'en-au') return 'au';
+    if (tz.includes('dubai') || tz.includes('riyadh')) return 'ae';
+    if (tz.includes('tokyo') || lang.startsWith('ja')) return 'jp';
+    if (tz.startsWith('europe/')) return 'eu';
+  } catch { /* ignore */ }
+  return 'global';
+}
+
+let activeRegion = detectDefaultRegion();
+
+function getActiveDirectory() {
+  return REGIONAL_DIRECTORIES[activeRegion] || REGIONAL_DIRECTORIES.global;
+}
 
 // App States
 let isSirenActive = false;
@@ -135,19 +213,94 @@ let sirenGain = null;
 let gpsData = { lat: null, lng: null, accuracy: null };
 let gpsWatchId = null;
 
-// Real-Time SOS Session & Deduplication States
+// Real-Time SOS Session, Auth, Capacitor Mobile & Deduplication States
 const CLIENT_ID_KEY = 'aegis_client_id';
 const USER_PROFILE_KEY = 'aegis_user_profile';
+const NATIVE_TOKEN_KEY = 'aegis_native_token';
+let currentUser = null;
 let activeParentAlertId = null;
 let initialSosHadLocation = false;
 let lastSentCoords = null;
 let lastLocationUpdateSentTs = 0;
 let lastSosClickTs = 0;
+let sosCooldownUntilTs = 0;
 let sosDispatchInFlight = false;
 let sosDispatchSessionActive = false;
 let queueFlushInFlight = false;
+let lastFailedSosAttempt = null;
+let gpsWatchMode = 'browser';
+
+function isCapacitorNative() {
+  return Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+}
+
+function getCapacitorGeolocation() {
+  return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Geolocation) || null;
+}
+
+function getApiBaseUrl() {
+  const configured = (window.AEGIS_CONFIG && typeof window.AEGIS_CONFIG.API_BASE_URL === 'string')
+    ? window.AEGIS_CONFIG.API_BASE_URL.trim().replace(/\/+$/, '')
+    : '';
+  if (configured) return configured;
+  return '';
+}
+
+function apiUrl(endpointPath) {
+  const base = getApiBaseUrl();
+  if (!base) return endpointPath;
+  return `${base}${endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`}`;
+}
+
+function getStoredNativeToken() {
+  try { return localStorage.getItem(NATIVE_TOKEN_KEY) || ''; }
+  catch { return ''; }
+}
+
+function setStoredNativeToken(token) {
+  try {
+    if (token) localStorage.setItem(NATIVE_TOKEN_KEY, token);
+    else localStorage.removeItem(NATIVE_TOKEN_KEY);
+  } catch { /* ignore */ }
+}
+
+function apiFetch(endpointPath, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (isCapacitorNative()) {
+    headers['X-AEGIS-Client'] = 'capacitor';
+    const nativeToken = getStoredNativeToken();
+    if (nativeToken && !headers.Authorization) {
+      headers.Authorization = `Bearer ${nativeToken}`;
+    }
+  }
+  return fetch(apiUrl(endpointPath), {
+    ...options,
+    credentials: 'include',
+    headers
+  });
+}
+
+async function getCurrentPositionUnified(geoOptions) {
+  const nativeGeo = isCapacitorNative() ? getCapacitorGeolocation() : null;
+  if (nativeGeo) {
+    try {
+      const perm = await nativeGeo.checkPermissions();
+      if (perm.location !== 'granted' && perm.coarseLocation !== 'granted') {
+        await nativeGeo.requestPermissions();
+      }
+    } catch { /* proceed to getCurrentPosition which surfaces permission error cleanly */ }
+    return nativeGeo.getCurrentPosition(geoOptions);
+  }
+  if (!navigator.geolocation) {
+    throw new Error('Geolocation unavailable');
+  }
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, geoOptions);
+  });
+}
 
 function getOrCreateClientUserId() {
+  if (currentUser && currentUser.id) return `user-${currentUser.id}`;
   try {
     let id = localStorage.getItem(CLIENT_ID_KEY);
     if (!id) {
@@ -161,6 +314,18 @@ function getOrCreateClientUserId() {
 }
 
 function getUserProfile() {
+  if (currentUser) {
+    return {
+      name: currentUser.fullName || '',
+      email: currentUser.email || '',
+      phone: currentUser.phone || '',
+      emergencyContactName: currentUser.emergencyContactName || '',
+      emergencyContactPhone: currentUser.emergencyContactPhone || '',
+      bloodGroup: currentUser.bloodGroup || '',
+      medicalConditions: currentUser.medicalConditions || '',
+      homeAddress: currentUser.homeAddress || ''
+    };
+  }
   try {
     const stored = JSON.parse(localStorage.getItem(USER_PROFILE_KEY) || '{}');
     return {
@@ -173,30 +338,54 @@ function getUserProfile() {
   }
 }
 
-function initUserProfileFields() {
-  const nameEl = document.getElementById('user-name-input');
-  const emailEl = document.getElementById('user-email-input');
-  const phoneEl = document.getElementById('user-phone-input');
-  if (!nameEl && !emailEl && !phoneEl) return;
+function escapeClientHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
-  const profile = getUserProfile();
-  if (nameEl) nameEl.value = profile.name;
-  if (emailEl) emailEl.value = profile.email;
-  if (phoneEl) phoneEl.value = profile.phone;
+function renderSosProfileSummary() {
+  const summaryEl = document.getElementById('sos-profile-summary');
+  if (!summaryEl) return;
+  if (!currentUser) {
+    summaryEl.textContent = 'Sign in required before dispatching SOS alerts.';
+    return;
+  }
+  const extraParts = [];
+  if (currentUser.bloodGroup) extraParts.push(`Blood: ${escapeClientHtml(currentUser.bloodGroup)}`);
+  if (currentUser.medicalConditions) extraParts.push(`Medical: ${escapeClientHtml(currentUser.medicalConditions)}`);
+  summaryEl.innerHTML = [
+    `<strong>${escapeClientHtml(currentUser.fullName)}</strong> (${escapeClientHtml(currentUser.phone)})`,
+    `Emergency Contact: <strong>${escapeClientHtml(currentUser.emergencyContactName)}</strong> (${escapeClientHtml(currentUser.emergencyContactPhone)})`,
+    extraParts.length ? extraParts.join(' • ') : null
+  ].filter(Boolean).join('<br>');
+}
 
-  const save = () => {
-    try {
-      localStorage.setItem(USER_PROFILE_KEY, JSON.stringify({
-        name: nameEl ? nameEl.value.trim() : '',
-        email: emailEl ? emailEl.value.trim() : '',
-        phone: phoneEl ? phoneEl.value.trim() : ''
-      }));
-    } catch { /* ignore */ }
-  };
-
-  [nameEl, emailEl, phoneEl].forEach(el => {
-    if (el) el.addEventListener('input', save);
-  });
+async function loadSosHistory() {
+  const box = document.getElementById('sos-history-box');
+  const list = document.getElementById('sos-history-list');
+  if (!box || !list || !currentUser) return;
+  try {
+    const res = await apiFetch('/api/sos-events');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.ok || !Array.isArray(data.events) || data.events.length === 0) {
+      box.style.display = 'none';
+      return;
+    }
+    list.innerHTML = '';
+    for (const evt of data.events.slice(0, 5)) {
+      const li = document.createElement('li');
+      const timeStr = evt.created_at ? new Date(evt.created_at).toLocaleString() : '';
+      const locLabel = evt.maps_link ? 'GPS' : 'No GPS';
+      const statusLabel = evt.status === 'accepted_by_provider' ? 'Sent' : 'Failed';
+      li.textContent = `${evt.id} • ${statusLabel} (${locLabel}) • ${timeStr}`;
+      list.appendChild(li);
+    }
+    box.style.display = 'block';
+  } catch { /* ignore history fetch errors */ }
 }
 
 // Offline SOS queue (persisted in localStorage)
@@ -220,6 +409,7 @@ function enqueueEmail(lat, lng, accuracy, options = {}) {
     lat,
     lng,
     accuracy,
+    locationStatus: options.locationStatus || null,
     idempotencyKey,
     eventType: options.eventType || 'initial',
     parentAlertId: options.parentAlertId || null,
@@ -247,14 +437,14 @@ function showQueueBadge() {
 }
 
 async function flushEmailQueue() {
-  if (queueFlushInFlight || !navigator.onLine) return;
+  if (!currentUser || queueFlushInFlight || !navigator.onLine) return;
   const queue = getEmailQueue();
   if (queue.length === 0) return;
 
   queueFlushInFlight = true;
   if (emailStatusBadge) {
     emailStatusBadge.className = 'email-status-badge sending';
-    emailStatusBadge.innerText = 'SENDING ALERT';
+    emailStatusBadge.innerText = 'Sending SOS...';
   }
 
   try {
@@ -268,7 +458,8 @@ async function flushEmailQueue() {
       const res = await sendViaBackendSOS(useLat, useLng, useAcc, {
         eventType: item.eventType || 'initial',
         parentAlertId: item.parentAlertId || null,
-        idempotencyKey: item.idempotencyKey || undefined
+        idempotencyKey: item.idempotencyKey || undefined,
+        locationStatus: item.locationStatus || undefined
       });
       if (res.ok) {
         sentCount += 1;
@@ -282,16 +473,19 @@ async function flushEmailQueue() {
     if (remaining.length === 0 && sentCount > 0) {
       if (emailStatusBadge) {
         emailStatusBadge.className = 'email-status-badge sent';
-        emailStatusBadge.innerText = 'EMAIL ACCEPTED';
+        emailStatusBadge.innerText = 'Help request sent';
       }
-      showToast(`EMAIL ACCEPTED (${sentCount} queued alert(s))`);
+      const retryBtn = document.getElementById('sos-retry-btn');
+      if (retryBtn) retryBtn.style.display = 'none';
+      showToast(`Help request sent (${sentCount} queued alert(s))`);
+      loadSosHistory();
     } else if (remaining.length > 0) {
       if (emailStatusBadge) {
         emailStatusBadge.className = 'email-status-badge error';
-        emailStatusBadge.innerText = 'ALERT FAILED – RETRY';
+        emailStatusBadge.innerText = 'Failed - Retry';
       }
       if (lastError) {
-        showToast(`ALERT FAILED – RETRY (${lastError})`);
+        showToast(`Failed - Retry (${lastError})`);
       }
     }
   } finally {
@@ -442,7 +636,8 @@ function renderDirectory(data) {
 // 3. Search and Category Filter
 function applyDirectoryFilters() {
   const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
-  const filtered = EMERGENCY_DIRECTORY.filter(item => {
+  const sourceList = getActiveDirectory();
+  const filtered = sourceList.filter(item => {
     const matchesCategory = activeCategory === 'all' || item.category === activeCategory;
     const matchesQuery = !query ||
       item.name.toLowerCase().includes(query) ||
@@ -567,8 +762,25 @@ function stopSirenAlert() {
 }
 
 // 6. Real-Time Backend SOS Email Notification Dispatcher
+function formatLocalDateTime(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const localDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const localTime = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const offsetMin = -now.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absMin = Math.abs(offsetMin);
+  const utcOffset = `UTC${sign}${pad(Math.floor(absMin / 60))}:${pad(absMin % 60)}`;
+  let tzName = '';
+  try {
+    tzName = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch { /* ignore */ }
+  const timezone = tzName ? `${tzName} (${utcOffset})` : utcOffset;
+  return { localDate, localTime, timezone, isoTimestamp: now.toISOString() };
+}
+
 async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
   const eventType = options.eventType || 'initial';
+  const dt = formatLocalDateTime();
   const payload = {
     eventType,
     clientUserId: getOrCreateClientUserId(),
@@ -578,15 +790,19 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
     location: {
       latitude: lat,
       longitude: lng,
-      accuracy
+      accuracy,
+      status: (lat && lng) ? 'GPS coordinates attached' : (options.locationStatus || 'Not available')
     },
-    timestamp: new Date().toISOString()
+    localDate: dt.localDate,
+    localTime: dt.localTime,
+    timezone: dt.timezone,
+    timestamp: dt.isoTimestamp
   };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90000);
+  const timer = setTimeout(() => controller.abort(), 5500);
   try {
-    const response = await fetch('/api/sos-alert', {
+    const response = await apiFetch('/api/sos-alert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(payload),
@@ -595,6 +811,10 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
     });
 
     const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      showAuthScreen('Session expired. Please log in again.');
+      return { ok: false, status: 'unauthorized', error: 'Please log in first.', retryable: false };
+    }
     if (response.ok && data.ok && data.status === 'accepted_by_provider') {
       return {
         ok: true,
@@ -602,7 +822,8 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
         alertId: data.alertId,
         provider: data.provider || 'unknown',
         duplicate: Boolean(data.duplicate),
-        locationAttached: Boolean(data.locationAttached)
+        locationAttached: Boolean(data.locationAttached),
+        cooldownSeconds: data.cooldownSeconds || 10
       };
     }
     return {
@@ -610,7 +831,7 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
       status: data.status || 'provider_error',
       alertId: data.alertId || null,
       error: data.error || `Server error (${response.status})`,
-      retryable: response.status >= 500 || response.status === 429
+      retryable: response.status >= 500
     };
   } catch (err) {
     return {
@@ -626,30 +847,36 @@ async function sendViaBackendSOS(lat, lng, accuracy = null, options = {}) {
 
 async function sendEmailSOSAlert(lat, lng, accuracy = null, options = {}) {
   const isUpdate = options.eventType === 'location_update';
+  const retryBtn = document.getElementById('sos-retry-btn');
   if (emailStatusBadge) {
     emailStatusBadge.className = 'email-status-badge sending';
-    emailStatusBadge.innerText = isUpdate ? 'UPDATING LOCATION...' : 'SENDING ALERT';
+    emailStatusBadge.innerText = 'Sending SOS...';
   }
+  if (retryBtn && !isUpdate) retryBtn.style.display = 'none';
 
   if (!navigator.onLine) {
+    lastFailedSosAttempt = { lat, lng, accuracy, options };
     enqueueEmail(lat, lng, accuracy, options);
     if (emailStatusBadge) {
-      emailStatusBadge.className = 'email-status-badge sending';
-      emailStatusBadge.innerText = 'OFFLINE – QUEUED';
+      emailStatusBadge.className = 'email-status-badge error';
+      emailStatusBadge.innerText = 'Failed - Retry';
     }
-    showToast('Offline: SOS alert queued for automatic dispatch on reconnect.');
+    if (retryBtn) retryBtn.style.display = 'flex';
+    showToast('Offline: SOS queued and will retry automatically on reconnect.');
     return false;
   }
 
   if (!isUpdate) {
-    showToast('SOS ACTIVATED • SENDING ALERT...');
+    showToast('Sending SOS...');
   }
 
   const result = await sendViaBackendSOS(lat, lng, accuracy, options);
   if (result.ok) {
+    lastFailedSosAttempt = null;
     if (!isUpdate) {
       activeParentAlertId = result.alertId;
       initialSosHadLocation = Boolean(result.locationAttached);
+      sosCooldownUntilTs = Date.now() + ((result.cooldownSeconds || 10) * 1000);
       if (lat && lng) {
         lastSentCoords = { lat: Number(lat), lng: Number(lng) };
         lastLocationUpdateSentTs = Date.now();
@@ -662,32 +889,44 @@ async function sendEmailSOSAlert(lat, lng, accuracy = null, options = {}) {
 
     if (emailStatusBadge) {
       emailStatusBadge.className = 'email-status-badge sent';
-      emailStatusBadge.innerText = 'EMAIL ACCEPTED';
+      emailStatusBadge.innerText = 'Help request sent';
     }
-    const providerNote = result.provider === 'formsubmit'
-      ? ' (via FormSubmit)'
-      : '';
+    if (retryBtn) retryBtn.style.display = 'none';
     showToast(
-      (result.locationAttached
-        ? `EMAIL ACCEPTED • LOCATION ATTACHED (${result.alertId})`
-        : `EMAIL ACCEPTED (${result.alertId})`) + providerNote
+      result.locationAttached
+        ? `Help request sent • Live Map Link Attached (${result.alertId})`
+        : `Help request sent (${result.alertId}) — GPS Not available`
     );
+    loadSosHistory();
     return true;
   }
 
+  lastFailedSosAttempt = { lat, lng, accuracy, options };
   if (result.retryable) {
     enqueueEmail(lat, lng, accuracy, options);
   }
   if (emailStatusBadge) {
     emailStatusBadge.className = 'email-status-badge error';
-    emailStatusBadge.innerText = 'ALERT FAILED – RETRY';
+    emailStatusBadge.innerText = 'Failed - Retry';
   }
-  showToast(`ALERT FAILED – RETRY (${result.error})`);
+  if (retryBtn && result.status !== 'cooldown_active') {
+    retryBtn.style.display = 'flex';
+  }
+  showToast(`Failed - Retry (${result.error})`);
   return false;
 }
 
 // 7. Instant Zero-Delay SOS Panic Handler (Never forces browser permission popup)
 async function isGeolocationGranted() {
+  const nativeGeo = isCapacitorNative() ? getCapacitorGeolocation() : null;
+  if (nativeGeo) {
+    try {
+      const perm = await nativeGeo.checkPermissions();
+      return perm.location === 'granted' || perm.coarseLocation === 'granted';
+    } catch {
+      return false;
+    }
+  }
   if (!navigator.geolocation) return false;
   if (!navigator.permissions || !navigator.permissions.query) return false;
   try {
@@ -714,14 +953,12 @@ async function prewarmGPS() {
     }
   }
 
-  // Only query browser GPS silently if permission is ALREADY granted (zero popup!)
+  // Only query GPS silently if permission is ALREADY granted (zero popup!)
   if (!(await isGeolocationGranted())) return;
 
-  navigator.geolocation.getCurrentPosition(
-    (pos) => updateLocationDisplay(pos),
-    () => {},
-    { enableHighAccuracy: false, timeout: 2500, maximumAge: 180000 }
-  );
+  getCurrentPositionUnified({ enableHighAccuracy: false, timeout: 2500, maximumAge: 180000 })
+    .then((pos) => updateLocationDisplay(pos))
+    .catch(() => {});
 }
 
 async function triggerEmailWithLiveGPS(idempotencyKey = null) {
@@ -729,56 +966,113 @@ async function triggerEmailWithLiveGPS(idempotencyKey = null) {
   sosDispatchInFlight = true;
   const finish = (promise) => Promise.resolve(promise).finally(() => { sosDispatchInFlight = false; });
 
-  // Fast dispatch: use live or cached GPS immediately (0ms wait)
-  if (gpsData.lat && gpsData.lng) {
-    finish(sendEmailSOSAlert(gpsData.lat, gpsData.lng, gpsData.accuracy, { idempotencyKey }));
+  if (emailStatusBadge) {
+    emailStatusBadge.className = 'email-status-badge sending';
+    emailStatusBadge.innerText = 'Sending SOS...';
+  }
+
+  try {
+    const pos = await getCurrentPositionUnified({ enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 });
+    updateLocationDisplay(pos);
+    finish(sendEmailSOSAlert(
+      pos.coords.latitude.toFixed(6),
+      pos.coords.longitude.toFixed(6),
+      pos.coords.accuracy,
+      { idempotencyKey }
+    ));
+  } catch {
+    showToast('Location unavailable or denied — sending SOS anyway.');
+    finish(sendEmailSOSAlert(null, null, null, {
+      idempotencyKey,
+      locationStatus: 'Not available'
+    }));
+  }
+}
+
+let confirmIntervalId = null;
+function requestSosConfirmation(onConfirm) {
+  if (!currentUser) {
+    showAuthScreen('Please log in to use SOS.');
+    return;
+  }
+  const waitMs = sosCooldownUntilTs - Date.now();
+  if (waitMs > 0) {
+    showToast(`Please wait ${Math.ceil(waitMs / 1000)}s before triggering another SOS.`);
     return;
   }
 
-  const cached = loadPersistedGPS();
-  if (cached) {
-    gpsData.lat = cached.lat;
-    gpsData.lng = cached.lng;
-    gpsData.accuracy = cached.accuracy || null;
-    finish(sendEmailSOSAlert(cached.lat, cached.lng, cached.accuracy, { idempotencyKey }));
+  const modal = document.getElementById('sos-confirm-modal');
+  const numEl = document.getElementById('sos-countdown-num');
+  const sendNowBtn = document.getElementById('sos-confirm-send-btn');
+  const cancelBtn = document.getElementById('sos-confirm-cancel-btn');
+  if (!modal || !numEl || !sendNowBtn || !cancelBtn) {
+    onConfirm();
     return;
   }
 
-  // Never ask for permission on SOS click — only read GPS if already granted; otherwise send SOS immediately
-  if (await isGeolocationGranted()) {
-    let dispatched = false;
-    const quickTimer = setTimeout(() => {
-      if (!dispatched) {
-        dispatched = true;
-        finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
-      }
-    }, 400);
+  let secondsLeft = 3;
+  numEl.innerText = String(secondsLeft);
+  modal.style.display = 'flex';
 
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        updateLocationDisplay(pos);
-        if (!dispatched) {
-          dispatched = true;
-          clearTimeout(quickTimer);
-          finish(sendEmailSOSAlert(
-            pos.coords.latitude.toFixed(6),
-            pos.coords.longitude.toFixed(6),
-            pos.coords.accuracy,
-            { idempotencyKey }
-          ));
-        }
-      },
-      () => {
-        if (!dispatched) {
-          dispatched = true;
-          clearTimeout(quickTimer);
-          finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
-        }
-      },
-      { enableHighAccuracy: false, timeout: 400, maximumAge: 180000 }
-    );
-  } else {
-    finish(sendEmailSOSAlert(null, null, null, { idempotencyKey }));
+  const cleanup = () => {
+    clearInterval(confirmIntervalId);
+    confirmIntervalId = null;
+    modal.style.display = 'none';
+    sendNowBtn.onclick = null;
+    cancelBtn.onclick = null;
+  };
+
+  sendNowBtn.onclick = () => {
+    cleanup();
+    onConfirm();
+  };
+
+  cancelBtn.onclick = () => {
+    cleanup();
+    showToast('SOS canceled.');
+  };
+
+  confirmIntervalId = setInterval(() => {
+    secondsLeft -= 1;
+    if (secondsLeft <= 0) {
+      cleanup();
+      onConfirm();
+    } else {
+      numEl.innerText = String(secondsLeft);
+    }
+  }, 1000);
+}
+
+function activatePanicSOS() {
+  const container = document.getElementById('sos-view').querySelector('.sos-container');
+  const now = Date.now();
+  if (now - lastSosClickTs < 2500) return;
+  lastSosClickTs = now;
+  const idempotencyKey = `${getOrCreateClientUserId()}-${now}`;
+
+  isSirenActive = sirenToggle.checked;
+  isStrobeActive = strobeToggle.checked;
+  isEmailActive = true;
+  sosDispatchSessionActive = true;
+  activeParentAlertId = null;
+  initialSosHadLocation = false;
+  lastSentCoords = null;
+  lastLocationUpdateSentTs = 0;
+
+  container.classList.add('active');
+  if (tickerBanner) tickerBanner.classList.add('active');
+  sosTitleText.innerText = 'SOS ACTIVATED';
+  sosSubText.innerText = 'Emergency alert triggered. Tap button again to stop.';
+  sosBtn.querySelector('p').innerText = 'STOP';
+
+  triggerEmailWithLiveGPS(idempotencyKey);
+  startWatchingLocation();
+
+  if (isSirenActive) {
+    try { startSirenAlert(); } catch (err) { console.warn('Audio error:', err); }
+  }
+  if (isStrobeActive) {
+    strobeOverlay.classList.add('active');
   }
 }
 
@@ -786,39 +1080,7 @@ function toggleSOS() {
   const container = document.getElementById('sos-view').querySelector('.sos-container');
 
   if (!isSirenActive && !isStrobeActive && !isEmailActive) {
-    const now = Date.now();
-    if (now - lastSosClickTs < 2500) {
-      return; // protect against accidental double-tap
-    }
-    lastSosClickTs = now;
-    const idempotencyKey = `${getOrCreateClientUserId()}-${now}`;
-
-    // Turning SOS ON — trigger alert dispatch immediately
-    isSirenActive = sirenToggle.checked;
-    isStrobeActive = strobeToggle.checked;
-    isEmailActive = true;
-    sosDispatchSessionActive = true;
-    activeParentAlertId = null;
-    initialSosHadLocation = false;
-    lastSentCoords = null;
-    lastLocationUpdateSentTs = 0;
-
-    container.classList.add('active');
-    if (tickerBanner) tickerBanner.classList.add('active');
-    sosTitleText.innerText = "SOS ACTIVATED";
-    sosSubText.innerText = "Emergency alert triggered. Tap button again to stop.";
-    sosBtn.querySelector('p').innerText = "STOP";
-
-    triggerEmailWithLiveGPS(idempotencyKey);
-    startWatchingLocation();
-
-    if (isSirenActive) {
-      try { startSirenAlert(); } catch (err) { console.warn('Audio error:', err); }
-    }
-    if (isStrobeActive) {
-      strobeOverlay.classList.add('active');
-    }
-
+    requestSosConfirmation(activatePanicSOS);
   } else {
     // Turning SOS OFF
     container.classList.remove('active');
@@ -909,7 +1171,7 @@ async function fetchLocation({ allowPrompt = false } = {}) {
   const refreshBtn = document.getElementById('refresh-gps-btn');
   if (refreshBtn) refreshBtn.classList.add('refresh-spinning');
 
-  if (!navigator.geolocation) {
+  if (!isCapacitorNative() && !navigator.geolocation) {
     if (!gpsData.lat) {
       latDisplay.innerText = "Not Supported";
       lngDisplay.innerText = "Not Supported";
@@ -918,38 +1180,30 @@ async function fetchLocation({ allowPrompt = false } = {}) {
     return;
   }
 
-  // Fast coarse fix first (instant Wi-Fi/cell), then accurate GPS lock
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
+  try {
+    const position = await getCurrentPositionUnified({ enableHighAccuracy: false, timeout: 2000, maximumAge: 120000 });
+    updateLocationDisplay(position);
+    if (refreshBtn) refreshBtn.classList.remove('refresh-spinning');
+  } catch {
+    try {
+      const position = await getCurrentPositionUnified({ enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 });
       updateLocationDisplay(position);
       if (refreshBtn) refreshBtn.classList.remove('refresh-spinning');
-    },
-    () => {
-      // Fallback to high accuracy if coarse failed
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          updateLocationDisplay(position);
-          if (refreshBtn) refreshBtn.classList.remove('refresh-spinning');
-        },
-        (error) => {
-          console.warn("Location error:", error);
-          const cached = loadPersistedGPS();
-          if (cached) {
-            gpsData.lat = cached.lat;
-            gpsData.lng = cached.lng;
-            latDisplay.innerText = `${cached.lat} (cached)`;
-            lngDisplay.innerText = `${cached.lng} (cached)`;
-          } else {
-            latDisplay.innerText = "Permission Denied";
-            lngDisplay.innerText = "Unavailable";
-          }
-          if (refreshBtn) refreshBtn.classList.remove('refresh-spinning');
-        },
-        { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 }
-      );
-    },
-    { enableHighAccuracy: false, timeout: 2000, maximumAge: 120000 }
-  );
+    } catch (error) {
+      console.warn("Location error:", error);
+      const cached = loadPersistedGPS();
+      if (cached) {
+        gpsData.lat = cached.lat;
+        gpsData.lng = cached.lng;
+        latDisplay.innerText = `${cached.lat} (cached)`;
+        lngDisplay.innerText = `${cached.lng} (cached)`;
+      } else {
+        latDisplay.innerText = "Permission Denied";
+        lngDisplay.innerText = "Unavailable";
+      }
+      if (refreshBtn) refreshBtn.classList.remove('refresh-spinning');
+    }
+  }
 }
 
 function haversineMeters(a, b) {
@@ -1000,26 +1254,42 @@ function updateLocationDisplay(position) {
 }
 
 async function startWatchingLocation() {
-  if (!navigator.geolocation) return;
+  const nativeGeo = isCapacitorNative() ? getCapacitorGeolocation() : null;
+  if (!nativeGeo && !navigator.geolocation) return;
   if (!(await isGeolocationGranted())) return;
 
-  stopWatchingLocation(); // Clear any existing watcher
+  await stopWatchingLocation(); // Clear any existing watcher
 
   if (!gpsData.lat || !gpsData.lng) {
     latDisplay.innerText = 'Tracking GPS...';
     lngDisplay.innerText = 'Tracking GPS...';
   }
 
-  // Use longer timeout & allow slightly stale fix (30s) so GPS works
-  // even in satellite-only / no-network zones. GPS hardware doesn't
-  // need internet — it talks directly to satellites.
+  const watchOpts = {
+    enableHighAccuracy: true,
+    timeout: 20000,
+    maximumAge: 30000
+  };
+
+  if (nativeGeo) {
+    gpsWatchMode = 'capacitor';
+    gpsWatchId = await nativeGeo.watchPosition(watchOpts, (position, err) => {
+      if (position) {
+        updateLocationDisplay(position);
+      } else if (err) {
+        console.warn('Native tracking error:', err);
+      }
+    });
+    return;
+  }
+
+  gpsWatchMode = 'browser';
   gpsWatchId = navigator.geolocation.watchPosition(
     (position) => {
       updateLocationDisplay(position);
     },
     (error) => {
       console.warn('Real-time tracking error:', error);
-      // Don't clear the display — keep last known value
       const cached = loadPersistedGPS();
       if (cached) {
         latDisplay.innerText = `${cached.lat} (cached)`;
@@ -1029,18 +1299,20 @@ async function startWatchingLocation() {
         lngDisplay.innerText = 'Acquiring...';
       }
     },
-    {
-      enableHighAccuracy: true,
-      timeout: 20000,      // allow 20s for satellite fix in weak-signal zones
-      maximumAge: 30000    // accept a fix up to 30s old to avoid blanks
-    }
+    watchOpts
   );
 }
 
-function stopWatchingLocation() {
+async function stopWatchingLocation() {
   if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
+    const id = gpsWatchId;
     gpsWatchId = null;
+    const nativeGeo = (gpsWatchMode === 'capacitor') ? getCapacitorGeolocation() : null;
+    if (nativeGeo) {
+      try { await nativeGeo.clearWatch({ id }); } catch { /* ignore */ }
+    } else if (navigator.geolocation) {
+      navigator.geolocation.clearWatch(id);
+    }
   }
 }
 
@@ -1119,13 +1391,359 @@ window.addEventListener('online', () => {
 });
 window.addEventListener('offline', updateOnlineStatus);
 
-// 11. Initial App Setup Execution
+// 11. Authentication Gate, Form Validation & Session Boot
+function showAuthScreen(message = '') {
+  currentUser = null;
+  const authScreen = document.getElementById('auth-screen');
+  const appShell = document.getElementById('main-app-shell');
+  const userPill = document.getElementById('auth-user-pill');
+  const loginErr = document.getElementById('login-form-error');
+  if (appShell) appShell.style.display = 'none';
+  if (authScreen) authScreen.style.display = 'flex';
+  if (userPill) userPill.style.display = 'none';
+  if (loginErr) {
+    loginErr.textContent = message;
+    loginErr.style.display = message ? 'block' : 'none';
+  }
+  renderIcons();
+}
+
+function populateProfileEditForm(user) {
+  if (!user) return;
+  const map = {
+    'edit-fullname': user.fullName || '',
+    'edit-phone': user.phone || '',
+    'edit-emergency-name': user.emergencyContactName || '',
+    'edit-emergency-phone': user.emergencyContactPhone || '',
+    'edit-blood-group': user.bloodGroup || '',
+    'edit-medical': user.medicalConditions || '',
+    'edit-address': user.homeAddress || ''
+  };
+  for (const [id, val] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    if (el) el.value = val;
+  }
+}
+
+function showAuthenticatedApp(user) {
+  currentUser = user;
+  const authScreen = document.getElementById('auth-screen');
+  const appShell = document.getElementById('main-app-shell');
+  const userPill = document.getElementById('auth-user-pill');
+  if (authScreen) authScreen.style.display = 'none';
+  if (appShell) appShell.style.display = 'block';
+  if (userPill) {
+    userPill.textContent = user.fullName;
+    userPill.style.display = 'inline-flex';
+  }
+  renderSosProfileSummary();
+  populateProfileEditForm(user);
+  loadSosHistory();
+  prewarmGPS();
+  if (navigator.onLine) flushEmailQueue();
+  renderIcons();
+}
+
+function switchAuthTab(mode) {
+  const isLogin = mode === 'login';
+  const tabLogin = document.getElementById('auth-tab-login');
+  const tabSignup = document.getElementById('auth-tab-signup');
+  const loginForm = document.getElementById('login-form');
+  const signupForm = document.getElementById('signup-form');
+  if (tabLogin) {
+    tabLogin.classList.toggle('active', isLogin);
+    tabLogin.setAttribute('aria-selected', String(isLogin));
+  }
+  if (tabSignup) {
+    tabSignup.classList.toggle('active', !isLogin);
+    tabSignup.setAttribute('aria-selected', String(!isLogin));
+  }
+  if (loginForm) loginForm.style.display = isLogin ? 'flex' : 'none';
+  if (signupForm) signupForm.style.display = isLogin ? 'none' : 'flex';
+}
+
+function setFieldError(inputId, errorId, msg) {
+  const input = document.getElementById(inputId);
+  const errEl = document.getElementById(errorId);
+  if (input) input.classList.toggle('invalid', Boolean(msg));
+  if (errEl) errEl.textContent = msg || '';
+}
+
+function setAuthLoading(btnId, loading) {
+  const btn = document.getElementById(btnId);
+  if (!btn) return;
+  btn.disabled = loading;
+  const spinner = btn.querySelector('.btn-spinner');
+  if (spinner) spinner.style.display = loading ? 'inline-block' : 'none';
+}
+
+function validateEmailClient(val) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(val || '').trim());
+}
+
+function validatePhoneClient(val) {
+  const s = String(val || '').trim();
+  if (!/^[+\d\s().-]{7,20}$/.test(s)) return false;
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
+function initAuthUI() {
+  const tabLogin = document.getElementById('auth-tab-login');
+  const tabSignup = document.getElementById('auth-tab-signup');
+  const toSignupBtn = document.getElementById('switch-to-signup');
+  const toLoginBtn = document.getElementById('switch-to-login');
+  const loginForm = document.getElementById('login-form');
+  const signupForm = document.getElementById('signup-form');
+  const logoutBtn = document.getElementById('logout-btn');
+
+  if (tabLogin) tabLogin.addEventListener('click', () => switchAuthTab('login'));
+  if (tabSignup) tabSignup.addEventListener('click', () => switchAuthTab('signup'));
+  if (toSignupBtn) toSignupBtn.addEventListener('click', () => switchAuthTab('signup'));
+  if (toLoginBtn) toLoginBtn.addEventListener('click', () => switchAuthTab('login'));
+
+  document.querySelectorAll('.toggle-pw-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.target);
+      if (!target) return;
+      const isHidden = target.type === 'password';
+      target.type = isHidden ? 'text' : 'password';
+      btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+      btn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}"></i>`;
+      renderIcons();
+    });
+  });
+
+  if (loginForm) {
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim().toLowerCase();
+      const password = document.getElementById('login-password').value;
+      const banner = document.getElementById('login-form-error');
+      if (banner) banner.style.display = 'none';
+
+      let ok = true;
+      setFieldError('login-email', 'login-email-error', '');
+      setFieldError('login-password', 'login-password-error', '');
+      if (!validateEmailClient(email)) {
+        setFieldError('login-email', 'login-email-error', 'Enter a valid email address.');
+        ok = false;
+      }
+      if (!password) {
+        setFieldError('login-password', 'login-password-error', 'Password is required.');
+        ok = false;
+      }
+      if (!ok) return;
+
+      setAuthLoading('login-submit-btn', true);
+      try {
+        const res = await apiFetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.user) {
+          if (data.token) setStoredNativeToken(data.token);
+          loginForm.reset();
+          showAuthenticatedApp(data.user);
+          showToast(`Welcome back, ${data.user.fullName}`);
+        } else if (banner) {
+          banner.textContent = data.error || 'Login failed. Please check your credentials.';
+          banner.style.display = 'block';
+        }
+      } catch {
+        if (banner) {
+          banner.textContent = 'Network error while logging in. Check your connection.';
+          banner.style.display = 'block';
+        }
+      } finally {
+        setAuthLoading('login-submit-btn', false);
+      }
+    });
+  }
+
+  if (signupForm) {
+    signupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const banner = document.getElementById('signup-form-error');
+      if (banner) banner.style.display = 'none';
+
+      const payload = {
+        fullName: document.getElementById('signup-fullname').value.trim(),
+        phone: document.getElementById('signup-phone').value.trim(),
+        email: document.getElementById('signup-email').value.trim().toLowerCase(),
+        password: document.getElementById('signup-password').value,
+        confirmPassword: document.getElementById('signup-confirm-password').value,
+        emergencyContactName: document.getElementById('signup-emergency-name').value.trim(),
+        emergencyContactPhone: document.getElementById('signup-emergency-phone').value.trim(),
+        bloodGroup: document.getElementById('signup-blood-group').value.trim(),
+        medicalConditions: document.getElementById('signup-medical').value.trim(),
+        homeAddress: document.getElementById('signup-address').value.trim()
+      };
+
+      const errFields = [
+        ['signup-fullname', 'signup-fullname-error'],
+        ['signup-phone', 'signup-phone-error'],
+        ['signup-email', 'signup-email-error'],
+        ['signup-password', 'signup-password-error'],
+        ['signup-confirm-password', 'signup-confirm-password-error'],
+        ['signup-emergency-name', 'signup-emergency-name-error'],
+        ['signup-emergency-phone', 'signup-emergency-phone-error']
+      ];
+      errFields.forEach(([i, err]) => setFieldError(i, err, ''));
+
+      let ok = true;
+      if (payload.fullName.length < 2) {
+        setFieldError('signup-fullname', 'signup-fullname-error', 'Full name is required.');
+        ok = false;
+      }
+      if (!validatePhoneClient(payload.phone)) {
+        setFieldError('signup-phone', 'signup-phone-error', 'Enter a valid phone number.');
+        ok = false;
+      }
+      if (!validateEmailClient(payload.email)) {
+        setFieldError('signup-email', 'signup-email-error', 'Enter a valid email address.');
+        ok = false;
+      }
+      if (payload.password.length < 8) {
+        setFieldError('signup-password', 'signup-password-error', 'Minimum 8 characters required.');
+        ok = false;
+      }
+      if (payload.confirmPassword !== payload.password) {
+        setFieldError('signup-confirm-password', 'signup-confirm-password-error', 'Passwords do not match.');
+        ok = false;
+      }
+      if (payload.emergencyContactName.length < 2) {
+        setFieldError('signup-emergency-name', 'signup-emergency-name-error', 'Emergency contact name is required.');
+        ok = false;
+      }
+      if (!validatePhoneClient(payload.emergencyContactPhone)) {
+        setFieldError('signup-emergency-phone', 'signup-emergency-phone-error', 'Enter a valid emergency phone number.');
+        ok = false;
+      }
+      if (!ok) return;
+
+      setAuthLoading('signup-submit-btn', true);
+      try {
+        const res = await apiFetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.user) {
+          if (data.token) setStoredNativeToken(data.token);
+          signupForm.reset();
+          showAuthenticatedApp(data.user);
+          showToast(`Account created! Signed in as ${data.user.fullName}`);
+        } else {
+          if (data.fieldErrors && data.fieldErrors.email) {
+            setFieldError('signup-email', 'signup-email-error', data.fieldErrors.email);
+          }
+          if (banner) {
+            banner.textContent = data.error || 'Could not create account.';
+            banner.style.display = 'block';
+          }
+        }
+      } catch {
+        if (banner) {
+          banner.textContent = 'Network error while creating account.';
+          banner.style.display = 'block';
+        }
+      } finally {
+        setAuthLoading('signup-submit-btn', false);
+      }
+    });
+  }
+
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/auth/logout', { method: 'POST' });
+      } catch { /* ignore */ }
+      setStoredNativeToken('');
+      stopSirenAlert();
+      strobeOverlay.classList.remove('active');
+      stopWatchingLocation();
+      isSirenActive = false;
+      isStrobeActive = false;
+      isEmailActive = false;
+      sosDispatchSessionActive = false;
+      showAuthScreen('');
+      showToast('Logged out safely.');
+    });
+  }
+
+  const profileEditForm = document.getElementById('profile-edit-form');
+  if (profileEditForm) {
+    profileEditForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const saveBtn = document.getElementById('profile-save-btn');
+      if (saveBtn) saveBtn.disabled = true;
+      try {
+        const res = await apiFetch('/api/auth/profile', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fullName: document.getElementById('edit-fullname')?.value.trim() || '',
+            phone: document.getElementById('edit-phone')?.value.trim() || '',
+            emergencyContactName: document.getElementById('edit-emergency-name')?.value.trim() || '',
+            emergencyContactPhone: document.getElementById('edit-emergency-phone')?.value.trim() || '',
+            bloodGroup: document.getElementById('edit-blood-group')?.value.trim() || '',
+            medicalConditions: document.getElementById('edit-medical')?.value.trim() || '',
+            homeAddress: document.getElementById('edit-address')?.value.trim() || ''
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok && data.user) {
+          currentUser = data.user;
+          const userPill = document.getElementById('auth-user-pill');
+          if (userPill) userPill.textContent = data.user.fullName;
+          renderSosProfileSummary();
+          const detailsEl = document.getElementById('edit-profile-details');
+          if (detailsEl) detailsEl.open = false;
+          showToast('Emergency profile updated.');
+        } else {
+          showToast(data.error || 'Could not update profile.');
+        }
+      } catch {
+        showToast('Network error updating profile.');
+      } finally {
+        if (saveBtn) saveBtn.disabled = false;
+      }
+    });
+  }
+}
+
+async function checkAuthSession() {
+  try {
+    const res = await apiFetch('/api/auth/me');
+    if (res.ok) {
+      const data = await res.json();
+      if (data.ok && data.user) {
+        showAuthenticatedApp(data.user);
+        return;
+      }
+    }
+  } catch { /* offline or server unreachable */ }
+  showAuthScreen('');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-  renderDirectory(EMERGENCY_DIRECTORY);
+  initAuthUI();
+  const regionSelect = document.getElementById('region-select');
+  if (regionSelect) {
+    regionSelect.value = activeRegion;
+    regionSelect.addEventListener('change', () => {
+      activeRegion = regionSelect.value || 'global';
+      try { localStorage.setItem('aegis_region', activeRegion); } catch { /* ignore */ }
+      applyDirectoryFilters();
+    });
+  }
+  applyDirectoryFilters();
   updateOnlineStatus();
   showQueueBadge();
-  initUserProfileFields();
-  prewarmGPS();
   searchInput.addEventListener('input', handleSearch);
 
   document.querySelectorAll('.filter-chip').forEach(chip => {
@@ -1139,63 +1757,104 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (sendEmailBtn) {
     sendEmailBtn.addEventListener('click', () => {
-      const now = Date.now();
-      if (now - lastSosClickTs < 2500) return;
-      lastSosClickTs = now;
-      sosDispatchSessionActive = true;
-      activeParentAlertId = null;
-      initialSosHadLocation = false;
-      triggerEmailWithLiveGPS(`${getOrCreateClientUserId()}-btn-${now}`);
-      startWatchingLocation();
+      requestSosConfirmation(() => {
+        const now = Date.now();
+        if (now - lastSosClickTs < 2500) return;
+        lastSosClickTs = now;
+        sosDispatchSessionActive = true;
+        activeParentAlertId = null;
+        initialSosHadLocation = false;
+        triggerEmailWithLiveGPS(`${getOrCreateClientUserId()}-btn-${now}`);
+        startWatchingLocation();
+      });
     });
   }
 
-  // Register PWA Service Worker for offline capability
-  if ('serviceWorker' in navigator) {
+  const retryBtn = document.getElementById('sos-retry-btn');
+  if (retryBtn) {
+    retryBtn.addEventListener('click', () => {
+      if (sosDispatchInFlight) return;
+      if (lastFailedSosAttempt) {
+        const { lat, lng, accuracy, options } = lastFailedSosAttempt;
+        sendEmailSOSAlert(lat, lng, accuracy, {
+          ...options,
+          idempotencyKey: `${getOrCreateClientUserId()}-retry-${Date.now()}`
+        });
+      } else {
+        triggerEmailWithLiveGPS(`${getOrCreateClientUserId()}-retry-${Date.now()}`);
+      }
+    });
+  }
+
+  // Register PWA Service Worker for web offline capability (skip inside Capacitor WebView)
+  if ('serviceWorker' in navigator && !isCapacitorNative()) {
     navigator.serviceWorker.register('./sw.js')
       .then(reg => console.log('Service Worker Registered successfully', reg.scope))
       .catch(err => console.warn('Service Worker Registration failed', err));
   }
 
-  if (navigator.onLine) flushEmailQueue();
+  if (isCapacitorNative() && window.Capacitor?.Plugins?.SplashScreen?.hide) {
+    window.Capacitor.Plugins.SplashScreen.hide().catch(() => {});
+  }
+
+  checkAuthSession();
 });
 
-// PWA Installation Prompts
+// PWA Installation Prompts (Header + Login Page)
 let deferredPrompt = null;
 const pwaInstallBtn = document.getElementById('pwa-install-btn');
+const authPwaInstallBtn = document.getElementById('auth-pwa-install-btn');
+
+function setInstallButtonsVisible(show) {
+  if (pwaInstallBtn) pwaInstallBtn.style.display = show ? 'flex' : 'none';
+  if (authPwaInstallBtn) authPwaInstallBtn.style.display = show ? 'inline-flex' : 'none';
+}
+
+function isIosSafari() {
+  const ua = navigator.userAgent || '';
+  return /iphone|ipad|ipod/i.test(ua) && !window.MSStream;
+}
+
+function isStandaloneMode() {
+  return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function handleInstallClick() {
+  if (deferredPrompt) {
+    setInstallButtonsVisible(false);
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then((choiceResult) => {
+      if (choiceResult.outcome === 'accepted') {
+        console.log('User accepted the install prompt');
+      } else {
+        setInstallButtonsVisible(true);
+      }
+      deferredPrompt = null;
+    });
+  } else if (isIosSafari()) {
+    showToast('On iPhone/iPad: tap Share (↑) → Add to Home Screen.');
+  }
+}
+
+if (!isCapacitorNative() && !isStandaloneMode() && isIosSafari()) {
+  setInstallButtonsVisible(true);
+}
 
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredPrompt = e;
-  if (pwaInstallBtn) {
-    pwaInstallBtn.style.display = 'flex';
+  if (!isCapacitorNative()) {
+    setInstallButtonsVisible(true);
   }
 });
 
-if (pwaInstallBtn) {
-  pwaInstallBtn.addEventListener('click', () => {
-    pwaInstallBtn.style.display = 'none';
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.then((choiceResult) => {
-        if (choiceResult.outcome === 'accepted') {
-          console.log('User accepted the install prompt');
-        } else {
-          console.log('User dismissed the install prompt');
-          pwaInstallBtn.style.display = 'flex';
-        }
-        deferredPrompt = null;
-      });
-    }
-  });
-}
+if (pwaInstallBtn) pwaInstallBtn.addEventListener('click', handleInstallClick);
+if (authPwaInstallBtn) authPwaInstallBtn.addEventListener('click', handleInstallClick);
 
-window.addEventListener('appinstalled', (evt) => {
+window.addEventListener('appinstalled', () => {
   console.log('AEGIS was installed.');
-  if (pwaInstallBtn) {
-    pwaInstallBtn.style.display = 'none';
-  }
-  showToast("App installed successfully! Check your home screen.");
+  setInstallButtonsVisible(false);
+  showToast('App installed successfully! Check your home screen.');
 });
 
 
@@ -1216,7 +1875,7 @@ I can't answer this question.
 - Do not add explanations, apologies, or extra text when refusing an unrelated question.
 
 GUIDELINES FOR VALID ISSUE & RECOVERY QUESTIONS:
-- For life-threatening emergencies, advise calling 112 FIRST.
+- For life-threatening emergencies, advise calling the local emergency number (e.g., 112, 911, 999, or 000) FIRST.
 - Give calm, clear, step-by-step numbered instructions to solve the problem or support recovery.
 - Keep responses concise and easy to read.
 - For medicine or medical advice, remind the user to consult a doctor or pharmacist.`;
@@ -1580,7 +2239,7 @@ async function callGeminiAI(userMessage, imageBase64 = null) {
   let lastError = null;
 
   for (const model of modelsToTry) {
-    const response = await fetch(AI_PROXY_ENDPOINT, {
+    const response = await apiFetch(AI_PROXY_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, payload })

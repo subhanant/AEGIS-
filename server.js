@@ -8,6 +8,33 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
+const {
+  initDatabase,
+  toPublicUser,
+  createUser,
+  findUserByEmail,
+  findUserById,
+  updateUserProfile,
+  saveSosEvent,
+  listSosEventsByUser,
+  listAllSosEvents
+} = require('./lib/db');
+
+const {
+  AUTH_COOKIE_NAME,
+  validateSignupInput,
+  validateLoginInput,
+  validateProfileUpdateInput,
+  hashPassword,
+  verifyPassword,
+  signJwt,
+  verifyJwt,
+  parseCookies,
+  buildAuthCookieHeader,
+  buildClearAuthCookieHeader,
+  createRateLimiter
+} = require('./lib/auth');
+
 const ROOT_DIR = __dirname;
 const LOGS_DIR = path.join(ROOT_DIR, 'logs');
 const SOS_LOG_FILE = path.join(LOGS_DIR, 'sos-events.jsonl');
@@ -27,6 +54,13 @@ const BLOCKED_FILES = new Set([
   '.env',
   '.env.example',
   '.gitignore',
+  'package.json',
+  'package-lock.json',
+  'capacitor.config.json',
+  'render.yaml',
+  'dockerfile',
+  '.dockerignore',
+  'readme.md',
   'server.js',
   'start-server.ps1',
   'start-tunnel.ps1',
@@ -105,6 +139,11 @@ function validateSosPayload(raw) {
   const userName = cleanText(userObj.name || raw.userName, 100) || 'Not provided';
   const userEmail = cleanText(userObj.email || raw.userEmail, 120) || 'Not provided';
   const userPhone = cleanText(userObj.phone || raw.userPhone, 40) || 'Not provided';
+  const emergencyContactName = cleanText(userObj.emergencyContactName, 100) || 'Not provided';
+  const emergencyContactPhone = cleanText(userObj.emergencyContactPhone, 40) || 'Not provided';
+  const bloodGroup = cleanText(userObj.bloodGroup, 16) || '';
+  const medicalConditions = cleanText(userObj.medicalConditions, 300) || '';
+  const homeAddress = cleanText(userObj.homeAddress, 300) || '';
 
   const locObj = (raw.location && typeof raw.location === 'object') ? raw.location : raw;
   const latitude = parseCoordinate(locObj.latitude ?? raw.latitude, -90, 90);
@@ -121,17 +160,35 @@ function validateSosPayload(raw) {
   }
 
   const mapsLink = hasCoordinates
-    ? `https://maps.google.com/?q=${latitude},${longitude}`
+    ? `https://www.google.com/maps?q=${latitude},${longitude}`
     : null;
+  const locationStatus = hasCoordinates
+    ? 'GPS coordinates attached'
+    : (cleanText(locObj.status || raw.locationStatus, 100) || 'Not available');
 
   const clientTimestamp = cleanText(raw.timestamp || raw.alert_timestamp, 80);
-  const serverIsoTime = new Date().toISOString();
-  const displayTime = new Date().toLocaleString('en-IN', {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-    hour12: true,
-    timeZone: 'Asia/Kolkata'
-  }) + ' IST';
+  const clientLocalDate = cleanText(raw.localDate, 20);
+  const clientLocalTime = cleanText(raw.localTime, 20);
+  const clientTimezone = cleanText(raw.timezone, 60);
+  const now = new Date();
+  const serverIsoTime = now.toISOString();
+  const utcParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'UTC',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(now).reduce((acc, p) => {
+    acc[p.type] = p.value;
+    return acc;
+  }, {});
+  const formattedDate = clientLocalDate || `${utcParts.year}-${utcParts.month}-${utcParts.day}`;
+  const formattedTime = clientLocalTime || `${utcParts.hour}:${utcParts.minute}:${utcParts.second}`;
+  const formattedTimezone = clientTimezone || 'UTC';
+  const displayTime = `${formattedDate} ${formattedTime} ${formattedTimezone}`;
 
   return {
     valid: true,
@@ -140,15 +197,28 @@ function validateSosPayload(raw) {
       clientUserId,
       idempotencyKey,
       parentAlertId,
-      user: { name: userName, email: userEmail, phone: userPhone },
+      user: {
+        name: userName,
+        email: userEmail,
+        phone: userPhone,
+        emergencyContactName,
+        emergencyContactPhone,
+        bloodGroup,
+        medicalConditions,
+        homeAddress
+      },
       location: {
         available: hasCoordinates,
-        latitude: latitude || 'Location unavailable',
-        longitude: longitude || 'Location unavailable',
+        status: locationStatus,
+        latitude: latitude || 'Not available',
+        longitude: longitude || 'Not available',
         accuracy: accuracy || 'N/A',
         mapsLink
       },
       clientTimestamp,
+      formattedDate,
+      formattedTime,
+      formattedTimezone,
       serverIsoTime,
       displayTime
     }
@@ -158,16 +228,22 @@ function validateSosPayload(raw) {
 function buildEmergencyEmail(alertId, data) {
   const isUpdate = data.eventType === 'location_update';
   const subject = isUpdate
-    ? '🚨 AEGIS EMERGENCY SOS ALERT – UPDATED GPS LOCATION'
-    : '🚨 AEGIS EMERGENCY SOS ALERT – IMMEDIATE ATTENTION REQUIRED';
+    ? `🚨 EMERGENCY ALERT: Updated GPS Location – ${data.user.name}`
+    : `🚨 EMERGENCY ALERT: Help Requested – ${data.user.name}`;
 
   const statusText = isUpdate ? 'SOS ACTIVE – LOCATION UPDATED' : 'SOS ACTIVATED';
   const locText = data.location.available
     ? `${data.location.latitude}, ${data.location.longitude}`
-    : 'Location unavailable (device GPS denied or unavailable)';
+    : data.location.status;
   const mapsHtml = data.location.mapsLink
     ? `<a href="${escapeHtml(data.location.mapsLink)}" style="display:inline-block;padding:12px 20px;background:#dc2626;color:#ffffff;text-decoration:none;font-weight:700;border-radius:8px;font-size:14px;">Open Live Location in Google Maps</a><div style="margin-top:8px;font-size:12px;color:#475569;word-break:break-all;">${escapeHtml(data.location.mapsLink)}</div>`
-    : `<span style="color:#b91c1c;font-weight:600;">Location unavailable — contact user immediately</span>`;
+    : `<span style="color:#b91c1c;font-weight:600;">Not available — contact user immediately</span>`;
+
+  const optionalRowsHtml = [
+    data.user.bloodGroup ? `<tr><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Blood Group</td><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#be123c;">${escapeHtml(data.user.bloodGroup)}</td></tr>` : '',
+    data.user.medicalConditions ? `<tr><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Medical Conditions / Allergies</td><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.medicalConditions)}</td></tr>` : '',
+    data.user.homeAddress ? `<tr><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Home Address</td><td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.homeAddress)}</td></tr>` : ''
+  ].join('');
 
   const html = `<!DOCTYPE html>
 <html>
@@ -180,7 +256,7 @@ function buildEmergencyEmail(alertId, data) {
     </div>
     <div style="padding:24px;">
       <p style="margin:0 0 18px;font-size:15px;line-height:1.5;color:#1e293b;">
-        An emergency SOS trigger was activated in <strong>AEGIS</strong>. Please review the details below and respond immediately.
+        An emergency SOS alert was triggered by <strong>${escapeHtml(data.user.name)}</strong>. Please review their profile, emergency contact, and location details below and respond immediately.
       </p>
       <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;">
         <tr>
@@ -196,17 +272,22 @@ function buildEmergencyEmail(alertId, data) {
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.displayTime)}</td>
         </tr>
         <tr>
-          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">User Name</td>
-          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.name)}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Full Name</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-weight:700;">${escapeHtml(data.user.name)}</td>
         </tr>
         <tr>
-          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Registered Email</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Phone Number</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.phone)}</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Email Address</td>
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.email)}</td>
         </tr>
         <tr>
-          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Registered Phone</td>
-          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.phone)}</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Emergency Contact</td>
+          <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.user.emergencyContactName)} (${escapeHtml(data.user.emergencyContactPhone)})</td>
         </tr>
+        ${optionalRowsHtml}
         <tr>
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">GPS Coordinates</td>
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-family:monospace;font-weight:700;">${escapeHtml(locText)}</td>
@@ -214,10 +295,6 @@ function buildEmergencyEmail(alertId, data) {
         <tr>
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;font-weight:600;">Location Accuracy</td>
           <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">${escapeHtml(data.location.accuracy)}</td>
-        </tr>
-        <tr>
-          <td style="padding:10px 12px;color:#64748b;font-weight:600;">Device Session ID</td>
-          <td style="padding:10px 12px;font-family:monospace;font-size:12px;color:#475569;">${escapeHtml(data.clientUserId)}</td>
         </tr>
       </table>
       <div style="text-align:center;padding:14px;background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;">
@@ -231,23 +308,30 @@ function buildEmergencyEmail(alertId, data) {
 </body>
 </html>`;
 
-  const text = [
+  const textLines = [
     `🚨 ${statusText}`,
     `========================================`,
-    `Emergency Status : ${statusText}`,
-    `Unique SOS ID    : ${alertId}${data.parentAlertId ? ` (Ref: ${data.parentAlertId})` : ''}`,
-    `Date & Time      : ${data.displayTime} (${data.serverIsoTime})`,
-    `User Name        : ${data.user.name}`,
-    `Registered Email : ${data.user.email}`,
-    `Registered Phone : ${data.user.phone}`,
-    `GPS Latitude     : ${data.location.latitude}`,
-    `GPS Longitude    : ${data.location.longitude}`,
-    `Location Accuracy: ${data.location.accuracy}`,
-    `Google Maps Link : ${data.location.mapsLink || 'Location unavailable'}`,
-    `Device Session   : ${data.clientUserId}`,
+    `Emergency Status  : ${statusText}`,
+    `Unique SOS ID     : ${alertId}${data.parentAlertId ? ` (Ref: ${data.parentAlertId})` : ''}`,
+    `Date              : ${data.formattedDate}`,
+    `Time              : ${data.formattedTime} (${data.formattedTimezone})`,
+    `Full Name         : ${data.user.name}`,
+    `Phone             : ${data.user.phone}`,
+    `Email             : ${data.user.email}`,
+    `Emergency Contact : ${data.user.emergencyContactName} (${data.user.emergencyContactPhone})`
+  ];
+  if (data.user.bloodGroup) textLines.push(`Blood Group       : ${data.user.bloodGroup}`);
+  if (data.user.medicalConditions) textLines.push(`Medical Info      : ${data.user.medicalConditions}`);
+  if (data.user.homeAddress) textLines.push(`Home Address      : ${data.user.homeAddress}`);
+  textLines.push(
+    `GPS Latitude      : ${data.location.latitude}`,
+    `GPS Longitude     : ${data.location.longitude}`,
+    `Location Accuracy : ${data.location.accuracy}`,
+    `Google Maps Link  : ${data.location.mapsLink || 'Not available'}`,
     `========================================`,
     `Sent automatically by AEGIS Emergency System`
-  ].join('\n');
+  );
+  const text = textLines.join('\n');
 
   return { subject, html, text };
 }
@@ -420,54 +504,103 @@ function sendViaSmtp({ host = 'smtp.gmail.com', port = 465, user, pass, fromEmai
   });
 }
 
-async function sendViaFormSubmit({ toEmail, subject, text, alertId, data, endpointUrl, originUrl, timeoutMs = 3500 }) {
-  const url = endpointUrl || `https://formsubmit.co/ajax/${encodeURIComponent(toEmail)}`;
-  const effectiveOrigin = (originUrl || process.env.PUBLIC_URL || 'http://localhost:5500').replace(/\/+$/, '');
+async function sendViaEmailJS({ serviceId, templateId, publicKey, privateKey, toEmail, subject, text, html, alertId, data, endpointUrl, timeoutMs = 3500 }) {
+  const url = endpointUrl || 'https://api.emailjs.com/api/v1.0/email/send';
   const payload = {
-    _subject: subject,
-    _captcha: 'false',
-    _template: 'table',
-    alert_id: alertId,
-    emergency_status: data.eventType === 'location_update' ? 'SOS ACTIVE – LOCATION UPDATED' : 'SOS ACTIVATED',
-    user_name: data.user.name,
-    user_email: data.user.email,
-    user_phone: data.user.phone,
-    latitude: data.location.latitude,
-    longitude: data.location.longitude,
-    location_accuracy: data.location.accuracy,
-    google_maps_url: data.location.mapsLink || 'Location unavailable',
-    alert_timestamp: data.displayTime,
-    summary_text: text
+    service_id: serviceId,
+    template_id: templateId,
+    user_id: publicKey,
+    template_params: {
+      to_email: toEmail,
+      subject,
+      alert_id: alertId,
+      emergency_status: data.eventType === 'location_update' ? 'SOS ACTIVE – LOCATION UPDATED' : 'SOS ACTIVATED',
+      date: data.formattedDate,
+      time: `${data.formattedTime} ${data.formattedTimezone}`,
+      date_time: data.displayTime,
+      user_name: data.user.name,
+      user_email: data.user.email,
+      user_phone: data.user.phone,
+      latitude: data.location.latitude,
+      longitude: data.location.longitude,
+      accuracy: data.location.accuracy,
+      maps_link: data.location.mapsLink || data.location.status,
+      location_status: data.location.status,
+      message: text,
+      message_html: html
+    }
   };
+  if (privateKey) {
+    payload.accessToken = privateKey;
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    const rawText = await response.text().catch(() => '');
+    if (response.ok) {
+      return { ok: true, status: response.status, providerMessageId: `ejs_${alertId}`, attempts: 1 };
+    }
+    return { ok: false, status: response.status || 502, error: rawText || `EmailJS returned HTTP ${response.status}`, attempts: 1 };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      error: err.name === 'AbortError' ? `EmailJS timed out after ${timeoutMs}ms` : err.message,
+      attempts: 1
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendViaFormspree({ endpointUrl, toEmail, subject, text, alertId, data, timeoutMs = 3500 }) {
+  const payload = {
+    _subject: subject,
+    to_email: toEmail,
+    alert_id: alertId,
+    emergency_status: data.eventType === 'location_update' ? 'SOS ACTIVE – LOCATION UPDATED' : 'SOS ACTIVATED',
+    date: data.formattedDate,
+    time: `${data.formattedTime} ${data.formattedTimezone}`,
+    user_name: data.user.name,
+    user_email: data.user.email,
+    user_phone: data.user.phone,
+    latitude: data.location.latitude,
+    longitude: data.location.longitude,
+    location_accuracy: data.location.accuracy,
+    maps_link: data.location.mapsLink || data.location.status,
+    message: text
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(endpointUrl, {
+      method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Origin': effectiveOrigin,
-        'Referer': `${effectiveOrigin}/`
+        'Accept': 'application/json'
       },
       body: JSON.stringify(payload),
       signal: controller.signal
     });
     const body = await response.json().catch(() => ({}));
-    const msg = String(body?.message || '');
-    if (msg.toLowerCase().includes('activat')) {
-      return { ok: false, status: 502, error: `FormSubmit requires one-time activation in ${toEmail}: ${msg}`, attempts: 1 };
+    if (response.ok && (body.ok === true || response.status === 200)) {
+      return { ok: true, status: response.status, providerMessageId: `fspr_${alertId}`, attempts: 1 };
     }
-    if (response.ok && (body.success === 'true' || body.success === true)) {
-      return { ok: true, status: response.status, providerMessageId: `fs_${alertId}`, attempts: 1 };
-    }
-    return { ok: false, status: response.status || 502, error: msg || `FormSubmit returned HTTP ${response.status}`, attempts: 1 };
+    const errMsg = body?.error || (Array.isArray(body?.errors) ? body.errors.map(e => e.message).join(', ') : '') || `Formspree returned HTTP ${response.status}`;
+    return { ok: false, status: response.status || 502, error: errMsg, attempts: 1 };
   } catch (err) {
     return {
       ok: false,
       status: 502,
-      error: err.name === 'AbortError' ? `FormSubmit timed out after ${timeoutMs}ms` : err.message,
+      error: err.name === 'AbortError' ? `Formspree timed out after ${timeoutMs}ms` : err.message,
       attempts: 1
     };
   } finally {
@@ -500,53 +633,297 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
   });
 }
 
-function sendJson(res, statusCode, data) {
+function sendJson(res, statusCode, data, extraHeaders = {}) {
   const json = JSON.stringify(data);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'Content-Length': Buffer.byteLength(json)
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Content-Length': Buffer.byteLength(json),
+    ...extraHeaders
   });
   res.end(json);
+}
+
+function resolveCorsHeaders(req, options = {}) {
+  const origin = req.headers.origin;
+  if (!origin) return {};
+
+  const defaultAllowed = new Set([
+    'capacitor://localhost',
+    'http://localhost',
+    'https://localhost',
+    'http://127.0.0.1',
+    'http://localhost:5500',
+    'http://127.0.0.1:5500'
+  ]);
+  for (const raw of [
+    options.corsAllowedOrigins,
+    process.env.CORS_ALLOWED_ORIGINS,
+    process.env.PUBLIC_URL,
+    process.env.API_BASE_URL
+  ]) {
+    if (!raw) continue;
+    for (const entry of String(raw).split(',')) {
+      const cleaned = entry.trim().replace(/\/+$/, '');
+      if (cleaned) defaultAllowed.add(cleaned);
+    }
+  }
+
+  const normalizedOrigin = origin.replace(/\/+$/, '');
+  const isTryCloudflare = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(normalizedOrigin);
+  if (!defaultAllowed.has(normalizedOrigin) && !isTryCloudflare) {
+    return {};
+  }
+
+  return {
+    'Access-Control-Allow-Origin': normalizedOrigin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-AEGIS-Client',
+    'Vary': 'Origin'
+  };
+}
+
+function getClientIp(req) {
+  const cfIp = req.headers['cf-connecting-ip'];
+  const xff = req.headers['x-forwarded-for'];
+  const raw = cfIp || (typeof xff === 'string' ? xff.split(',')[0] : '') || req.socket?.remoteAddress || 'unknown';
+  return String(raw).trim();
+}
+
+function isHttpsRequest(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  return proto.includes('https') || Boolean(req.socket?.encrypted);
 }
 
 function createAppServer(options = {}) {
   loadEnvFile();
 
+  const dbPath = options.dbPath ?? process.env.DATABASE_URL ?? path.join(ROOT_DIR, 'data', 'aegis.db');
+  const db = initDatabase(dbPath);
   const recentInitialSos = new Map();
+  const userCooldownMap = new Map();
   const DEDUPE_WINDOW_MS = options.dedupeWindowMs ?? 4000;
+  const SOS_COOLDOWN_MS = options.sosCooldownMs ?? 10000;
+  const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: options.loginRateLimitMax ?? 10 });
+  const signupLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, maxRequests: options.signupRateLimitMax ?? 8 });
 
-  return http.createServer(async (req, res) => {
+  function getJwtSecret() {
+    const secret = (options.jwtSecret ?? process.env.JWT_SECRET ?? '').trim();
+    if (!secret || secret.length < 16) {
+      throw new Error('JWT_SECRET must be set in .env (at least 16 characters).');
+    }
+    return secret;
+  }
+
+  function getAuthenticatedUser(req) {
+    const cookies = parseCookies(req.headers.cookie || '');
+    let token = cookies[AUTH_COOKIE_NAME];
+    if (!token && typeof req.headers.authorization === 'string') {
+      const m = req.headers.authorization.match(/^Bearer\s+(.+)$/i);
+      if (m) token = m[1].trim();
+    }
+    if (!token) return null;
+    const payload = verifyJwt(token, getJwtSecret());
+    if (!payload || !payload.sub) return null;
+    return findUserById(db, payload.sub);
+  }
+
+  function buildSessionCookie(req, token) {
+    const isSecure = isHttpsRequest(req);
+    const isCrossOriginHttps = isSecure && Boolean(req.headers.origin) && !String(req.headers.origin).includes(String(req.headers.host || ''));
+    const base = buildAuthCookieHeader(token, { isSecure });
+    return isCrossOriginHttps ? base.replace('SameSite=Lax', 'SameSite=None') : base;
+  }
+
+  const server = http.createServer(async (req, res) => {
     const rawHost = (req.headers['x-forwarded-host'] || req.headers.host || 'localhost:5500').split(',')[0].trim();
     const rawProto = (req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
     const reqOrigin = (process.env.PUBLIC_URL || `${rawProto}://${rawHost}`).replace(/\/+$/, '');
     const reqUrl = new URL(req.url, reqOrigin);
     const pathname = reqUrl.pathname;
+    const corsHeaders = resolveCorsHeaders(req, options);
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, { ...corsHeaders, 'Content-Length': 0 });
+      return res.end();
+    }
+
+    const sendApiJson = (statusCode, data, extraHeaders = {}) =>
+      sendJson(res, statusCode, data, { ...corsHeaders, ...extraHeaders });
 
     try {
-      // ── SOS Real-Time Email Notification Endpoint ──────────────────────────
-      if (req.method === 'POST' && (pathname === '/api/sos-alert' || pathname === '/api/sos')) {
-        const startedAt = Date.now();
+      // ── Auth: Sign Up (Creates user in SQLite + sets httpOnly JWT cookie) ─
+      if (req.method === 'POST' && pathname === '/api/auth/signup') {
+        const rate = signupLimiter.check(getClientIp(req));
+        if (!rate.allowed) {
+          return sendApiJson(
+            429,
+            { ok: false, error: `Too many sign-up attempts. Please try again in ${rate.retryAfterSeconds}s.` },
+            { 'Retry-After': String(rate.retryAfterSeconds) }
+          );
+        }
+
         let body;
         try {
           body = await readJsonBody(req);
         } catch (err) {
-          return sendJson(res, 400, { ok: false, status: 'invalid_request', error: err.message });
+          return sendApiJson(400, { ok: false, error: err.message });
+        }
+
+        const validation = validateSignupInput(body);
+        if (!validation.valid) {
+          return sendApiJson(400, { ok: false, error: validation.error, fieldErrors: validation.fieldErrors });
+        }
+
+        const existing = findUserByEmail(db, validation.data.email);
+        if (existing) {
+          return sendApiJson(409, {
+            ok: false,
+            error: 'An account with this email already exists.',
+            fieldErrors: { email: 'An account with this email already exists.' }
+          });
+        }
+
+        const passwordHash = await hashPassword(validation.data.password);
+        const created = createUser(db, { ...validation.data, passwordHash });
+        const token = signJwt({ sub: created.id, email: created.email }, getJwtSecret());
+        const cookie = buildSessionCookie(req, token);
+        const isCapacitorClient = req.headers['x-aegis-client'] === 'capacitor';
+        const bodyOut = isCapacitorClient ? { ok: true, user: toPublicUser(created), token } : { ok: true, user: toPublicUser(created) };
+        return sendApiJson(201, bodyOut, { 'Set-Cookie': cookie });
+      }
+
+      // ── Auth: Login (Rate-limited, verifies bcrypt hash, sets httpOnly JWT) ─
+      if (req.method === 'POST' && pathname === '/api/auth/login') {
+        const rate = loginLimiter.check(getClientIp(req));
+        if (!rate.allowed) {
+          return sendApiJson(
+            429,
+            { ok: false, error: `Too many login attempts. Please wait ${rate.retryAfterSeconds}s and retry.` },
+            { 'Retry-After': String(rate.retryAfterSeconds) }
+          );
+        }
+
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          return sendApiJson(400, { ok: false, error: err.message });
+        }
+
+        const validation = validateLoginInput(body);
+        if (!validation.valid) {
+          return sendApiJson(400, { ok: false, error: validation.error, fieldErrors: validation.fieldErrors });
+        }
+
+        const user = findUserByEmail(db, validation.data.email);
+        const validPass = user ? await verifyPassword(validation.data.password, user.password_hash) : false;
+        if (!user || !validPass) {
+          return sendApiJson(401, { ok: false, error: 'Invalid email or password.' });
+        }
+
+        const token = signJwt({ sub: user.id, email: user.email }, getJwtSecret());
+        const cookie = buildSessionCookie(req, token);
+        const isCapacitorClient = req.headers['x-aegis-client'] === 'capacitor';
+        const bodyOut = isCapacitorClient ? { ok: true, user: toPublicUser(user), token } : { ok: true, user: toPublicUser(user) };
+        return sendApiJson(200, bodyOut, { 'Set-Cookie': cookie });
+      }
+
+      // ── Auth: Logout ───────────────────────────────────────────────────────
+      if (req.method === 'POST' && pathname === '/api/auth/logout') {
+        const clearCookie = buildClearAuthCookieHeader({ isSecure: isHttpsRequest(req) });
+        return sendApiJson(200, { ok: true }, { 'Set-Cookie': clearCookie });
+      }
+
+      // ── Auth: Current Session Profile ──────────────────────────────────────
+      if (req.method === 'GET' && pathname === '/api/auth/me') {
+        const user = getAuthenticatedUser(req);
+        if (!user) {
+          return sendApiJson(401, { ok: false, error: 'Not authenticated.' });
+        }
+        return sendApiJson(200, { ok: true, user: toPublicUser(user) });
+      }
+
+      // ── Auth: Update Logged-In User Emergency Profile ──────────────────────
+      if ((req.method === 'PUT' || req.method === 'POST') && pathname === '/api/auth/profile') {
+        const user = getAuthenticatedUser(req);
+        if (!user) {
+          return sendApiJson(401, { ok: false, error: 'Authentication required.' });
+        }
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          return sendApiJson(400, { ok: false, error: err.message });
+        }
+        const validation = validateProfileUpdateInput(body);
+        if (!validation.valid) {
+          return sendApiJson(400, { ok: false, error: validation.error, fieldErrors: validation.fieldErrors });
+        }
+        const updated = updateUserProfile(db, user.id, validation.data);
+        return sendApiJson(200, { ok: true, user: toPublicUser(updated) });
+      }
+
+      // ── Authenticated SOS Event History (Admin sees all; user sees own) ────
+      if (req.method === 'GET' && pathname === '/api/sos-events') {
+        const user = getAuthenticatedUser(req);
+        if (!user) {
+          return sendApiJson(401, { ok: false, error: 'Authentication required.' });
+        }
+        const adminEmail = ((options.recipientEmail || process.env.ADMIN_EMAIL || process.env.SOS_RECIPIENT_EMAIL || '').trim()).toLowerCase();
+        const isAdmin = Boolean(adminEmail && user.email.toLowerCase() === adminEmail);
+        const events = isAdmin ? listAllSosEvents(db, 50) : listSosEventsByUser(db, user.id, 20);
+        return sendApiJson(200, { ok: true, isAdmin, events });
+      }
+
+      // ── SOS Real-Time Email Notification Endpoint (Authenticated) ──────────
+      if (req.method === 'POST' && (pathname === '/api/sos-alert' || pathname === '/api/sos')) {
+        const startedAt = Date.now();
+        const authUser = getAuthenticatedUser(req);
+        if (!authUser) {
+          return sendApiJson(401, {
+            ok: false,
+            status: 'unauthorized',
+            error: 'Authentication required. Please log in to send an SOS alert.'
+          });
+        }
+
+        let body;
+        try {
+          body = await readJsonBody(req);
+        } catch (err) {
+          return sendApiJson(400, { ok: false, status: 'invalid_request', error: err.message });
         }
 
         const validation = validateSosPayload(body);
         if (!validation.valid) {
-          return sendJson(res, 400, { ok: false, status: 'validation_error', error: validation.error });
+          return sendApiJson(400, { ok: false, status: 'validation_error', error: validation.error });
         }
 
         const data = validation.data;
+        // Always source authoritative emergency profile from SQLite user record
+        data.clientUserId = `user-${authUser.id}`;
+        data.user = {
+          name: authUser.full_name,
+          phone: authUser.phone,
+          email: authUser.email,
+          emergencyContactName: authUser.emergency_contact_name,
+          emergencyContactPhone: authUser.emergency_contact_phone,
+          bloodGroup: authUser.blood_group || '',
+          medicalConditions: authUser.medical_conditions || '',
+          homeAddress: authUser.home_address || ''
+        };
 
-        // Duplicate rapid-click protection (scoped per user/session & eventType)
+        // Duplicate rapid-click protection (scoped per user & idempotency key)
         if (data.eventType === 'initial') {
-          const dedupeKey = data.idempotencyKey || `${data.clientUserId}:initial`;
+          const dedupeKey = data.idempotencyKey ? `${authUser.id}:${data.idempotencyKey}` : `${authUser.id}:initial`;
           const prev = recentInitialSos.get(dedupeKey);
           if (prev && (Date.now() - prev.ts) < DEDUPE_WINDOW_MS) {
-            return sendJson(res, 200, {
+            return sendApiJson(200, {
               ok: true,
               duplicate: true,
               status: prev.status,
@@ -557,26 +934,50 @@ function createAppServer(options = {}) {
               elapsedMs: Date.now() - startedAt
             });
           }
+
+          // Server-side per-user cooldown against accidental/spam SOS triggers
+          const lastCooldownTs = userCooldownMap.get(authUser.id) || 0;
+          const remainingMs = SOS_COOLDOWN_MS - (Date.now() - lastCooldownTs);
+          if (remainingMs > 0) {
+            const retryAfterSeconds = Math.ceil(remainingMs / 1000);
+            return sendApiJson(
+              429,
+              {
+                ok: false,
+                status: 'cooldown_active',
+                error: `Cooldown active. Please wait ${retryAfterSeconds}s before sending another SOS alert.`,
+                retryAfterSeconds
+              },
+              { 'Retry-After': String(retryAfterSeconds) }
+            );
+          }
+        }
+
+        if (options.resendApiKey === undefined && options.gmailAppPassword === undefined && options.emailJsServiceId === undefined && options.formspreeEndpoint === undefined) {
+          loadEnvFile(undefined, { override: true });
         }
 
         const alertId = generateAlertId();
         const resendApiKey = (options.resendApiKey ?? process.env.RESEND_API_KEY ?? '').trim();
-        const recipientEmail = (options.recipientEmail ?? process.env.SOS_RECIPIENT_EMAIL ?? process.env.SOS_EMAIL ?? 'subhanant5@gmail.com').trim();
+        const recipientEmail = (options.recipientEmail || process.env.ADMIN_EMAIL || process.env.SOS_RECIPIENT_EMAIL || process.env.SOS_EMAIL || '').trim();
         const rawFromEmail = (options.fromEmail ?? process.env.SOS_FROM_EMAIL ?? '').trim();
         const fromEmail = rawFromEmail || (resendApiKey ? 'AEGIS SOS <onboarding@resend.dev>' : '');
         const gmailUser = (options.gmailUser ?? process.env.GMAIL_USER ?? recipientEmail).trim();
         const gmailAppPass = (options.gmailAppPassword ?? process.env.GMAIL_APP_PASSWORD ?? '').replace(/\s+/g, '').trim();
+        const emailJsServiceId = (options.emailJsServiceId ?? process.env.EMAILJS_SERVICE_ID ?? '').trim();
+        const emailJsTemplateId = (options.emailJsTemplateId ?? process.env.EMAILJS_TEMPLATE_ID ?? '').trim();
+        const emailJsPublicKey = (options.emailJsPublicKey ?? process.env.EMAILJS_PUBLIC_KEY ?? '').trim();
+        const emailJsPrivateKey = (options.emailJsPrivateKey ?? process.env.EMAILJS_PRIVATE_KEY ?? '').trim();
+        const emailJsEndpoint = options.emailJsEndpoint || process.env.EMAILJS_ENDPOINT || 'https://api.emailjs.com/api/v1.0/email/send';
+        const formspreeEndpoint = (options.formspreeEndpoint ?? process.env.FORMSPREE_ENDPOINT ?? '').trim();
         const resendEndpoint = options.resendEndpoint || process.env.RESEND_ENDPOINT || 'https://api.resend.com/emails';
         const useResend = Boolean(resendApiKey && (rawFromEmail || options.fromEmail === undefined));
         const useGmailSmtp = Boolean(!useResend && gmailUser && gmailAppPass);
+        const useEmailJS = Boolean(!useResend && !useGmailSmtp && emailJsServiceId && emailJsTemplateId && emailJsPublicKey);
+        const useFormspree = Boolean(!useResend && !useGmailSmtp && !useEmailJS && formspreeEndpoint);
 
-        if (!recipientEmail || (!useResend && !useGmailSmtp && options.disableFormSubmitFallback)) {
-          const missing = [];
-          if (!resendApiKey) missing.push('RESEND_API_KEY');
-          if (!fromEmail) missing.push('SOS_FROM_EMAIL');
-          if (!recipientEmail) missing.push('SOS_RECIPIENT_EMAIL');
-
-          const errorMsg = `Email provider not configured. Missing in .env: ${missing.join(', ')}`;
+        if (!recipientEmail || (!useResend && !useGmailSmtp && !useEmailJS && !useFormspree)) {
+          const errorMsg = 'Email provider not configured. Set RESEND_API_KEY, GMAIL_APP_PASSWORD, EMAILJS_* (SERVICE_ID/TEMPLATE_ID/PUBLIC_KEY), or FORMSPREE_ENDPOINT in .env';
           appendSosLog({
             alertId,
             eventType: data.eventType,
@@ -587,7 +988,7 @@ function createAppServer(options = {}) {
             timestamp: data.serverIsoTime
           });
 
-          return sendJson(res, 503, {
+          return sendApiJson(503, {
             ok: false,
             status: 'provider_not_configured',
             alertId,
@@ -598,7 +999,7 @@ function createAppServer(options = {}) {
         }
 
         const emailContent = buildEmergencyEmail(alertId, data);
-        const providerName = useResend ? 'resend' : (useGmailSmtp ? 'gmail_smtp' : 'formsubmit');
+        const providerName = useResend ? 'resend' : (useGmailSmtp ? 'gmail_smtp' : (useEmailJS ? 'emailjs' : 'formspree'));
         let result;
         if (useResend) {
           result = await sendViaResend({
@@ -609,8 +1010,8 @@ function createAppServer(options = {}) {
             html: emailContent.html,
             text: emailContent.text,
             endpointUrl: resendEndpoint,
-            timeoutMs: options.providerTimeoutMs ?? 2600,
-            maxRetries: options.maxRetries ?? 2
+            timeoutMs: options.providerTimeoutMs ?? 1700,
+            maxRetries: options.maxRetries ?? 1
           });
         } else if (useGmailSmtp) {
           result = await sendViaSmtp({
@@ -623,27 +1024,58 @@ function createAppServer(options = {}) {
             subject: emailContent.subject,
             html: emailContent.html,
             text: emailContent.text,
-            timeoutMs: options.providerTimeoutMs ?? 8000,
+            timeoutMs: options.providerTimeoutMs ?? 3500,
             rejectUnauthorized: options.smtpRejectUnauthorized ?? true
           });
+        } else if (useEmailJS) {
+          result = await sendViaEmailJS({
+            serviceId: emailJsServiceId,
+            templateId: emailJsTemplateId,
+            publicKey: emailJsPublicKey,
+            privateKey: emailJsPrivateKey,
+            toEmail: recipientEmail,
+            subject: emailContent.subject,
+            text: emailContent.text,
+            html: emailContent.html,
+            alertId,
+            data,
+            endpointUrl: emailJsEndpoint,
+            timeoutMs: options.providerTimeoutMs ?? 3500
+          });
         } else {
-          result = await sendViaFormSubmit({
+          result = await sendViaFormspree({
+            endpointUrl: formspreeEndpoint,
             toEmail: recipientEmail,
             subject: emailContent.subject,
             text: emailContent.text,
             alertId,
             data,
-            endpointUrl: options.formSubmitEndpoint,
-            originUrl: reqOrigin,
-            timeoutMs: options.formSubmitTimeoutMs ?? 12000
+            timeoutMs: options.providerTimeoutMs ?? 3500
           });
         }
 
         const elapsedMs = Date.now() - startedAt;
 
         if (result.ok) {
+          saveSosEvent(db, {
+            alertId,
+            userId: authUser.id,
+            eventType: data.eventType,
+            parentAlertId: data.parentAlertId,
+            latitude: data.location.latitude,
+            longitude: data.location.longitude,
+            accuracy: data.location.accuracy,
+            locationStatus: data.location.status,
+            mapsLink: data.location.mapsLink,
+            provider: providerName,
+            providerMessageId: result.providerMessageId,
+            status: 'accepted_by_provider',
+            createdAt: data.serverIsoTime
+          });
+
           const logEntry = {
             alertId,
+            userId: authUser.id,
             parentAlertId: data.parentAlertId,
             eventType: data.eventType,
             clientUserId: data.clientUserId,
@@ -658,7 +1090,7 @@ function createAppServer(options = {}) {
           appendSosLog(logEntry);
 
           if (data.eventType === 'initial') {
-            const dedupeKey = data.idempotencyKey || `${data.clientUserId}:initial`;
+            const dedupeKey = data.idempotencyKey ? `${authUser.id}:${data.idempotencyKey}` : `${authUser.id}:initial`;
             recentInitialSos.set(dedupeKey, {
               ts: Date.now(),
               status: 'accepted_by_provider',
@@ -666,22 +1098,41 @@ function createAppServer(options = {}) {
               provider: providerName,
               providerMessageId: result.providerMessageId
             });
+            userCooldownMap.set(authUser.id, Date.now());
           }
 
           console.log(`[SOS] ${alertId} (${data.eventType}) ACCEPTED by ${providerName} (${result.providerMessageId}) in ${elapsedMs}ms`);
-          return sendJson(res, 202, {
+          return sendApiJson(202, {
             ok: true,
             status: 'accepted_by_provider',
             alertId,
             provider: providerName,
             providerMessageId: result.providerMessageId,
             locationAttached: data.location.available,
+            cooldownSeconds: Math.ceil(SOS_COOLDOWN_MS / 1000),
             elapsedMs
           });
         }
 
+        saveSosEvent(db, {
+          alertId,
+          userId: authUser.id,
+          eventType: data.eventType,
+          parentAlertId: data.parentAlertId,
+          latitude: data.location.latitude,
+          longitude: data.location.longitude,
+          accuracy: data.location.accuracy,
+          locationStatus: data.location.status,
+          mapsLink: data.location.mapsLink,
+          provider: providerName,
+          status: 'provider_error',
+          error: result.error,
+          createdAt: data.serverIsoTime
+        });
+
         appendSosLog({
           alertId,
+          userId: authUser.id,
           parentAlertId: data.parentAlertId,
           eventType: data.eventType,
           clientUserId: data.clientUserId,
@@ -695,7 +1146,7 @@ function createAppServer(options = {}) {
         });
 
         console.error(`[SOS] ${alertId} FAILED (${providerName}): ${result.error} (${elapsedMs}ms)`);
-        return sendJson(res, 503, {
+        return sendApiJson(503, {
           ok: false,
           status: 'provider_error',
           alertId,
@@ -707,31 +1158,40 @@ function createAppServer(options = {}) {
 
       // ── Health & Config Readiness Check (no secrets exposed) ───────────────
       if (req.method === 'GET' && pathname === '/api/health') {
+        if (options.resendApiKey === undefined && options.gmailAppPassword === undefined) {
+          loadEnvFile(undefined, { override: true });
+        }
         const hasResend = Boolean((process.env.RESEND_API_KEY || '').trim());
         const hasGmailSmtp = Boolean((process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '').trim());
-        const hasRecipient = Boolean((process.env.SOS_RECIPIENT_EMAIL || process.env.SOS_EMAIL || '').trim());
-        return sendJson(res, 200, {
+        const hasEmailJS = Boolean((process.env.EMAILJS_SERVICE_ID || '').trim() && (process.env.EMAILJS_TEMPLATE_ID || '').trim() && (process.env.EMAILJS_PUBLIC_KEY || '').trim());
+        const hasFormspree = Boolean((process.env.FORMSPREE_ENDPOINT || '').trim());
+        const activeProvider = hasResend ? 'resend' : (hasGmailSmtp ? 'gmail_smtp' : (hasEmailJS ? 'emailjs' : (hasFormspree ? 'formspree' : 'none')));
+        return sendApiJson(200, {
           ok: true,
           service: 'AEGIS',
           publicUrl: (process.env.PUBLIC_URL || reqOrigin).replace(/\/+$/, ''),
-          emailConfigured: hasResend || hasGmailSmtp || hasRecipient,
-          emailProvider: hasResend ? 'resend' : (hasGmailSmtp ? 'gmail_smtp' : (hasRecipient ? 'formsubmit' : 'none')),
+          emailConfigured: activeProvider !== 'none',
+          emailProvider: activeProvider,
           geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim())
         });
       }
 
-      // ── Gemini AI Proxy Endpoint ───────────────────────────────────────────
+      // ── Gemini AI Proxy Endpoint (Authenticated) ───────────────────────────
       if (req.method === 'POST' && pathname === '/api/gemini') {
+        const authUser = getAuthenticatedUser(req);
+        if (!authUser) {
+          return sendApiJson(401, { error: { message: 'Please log in to use the AI assistant.' } });
+        }
         const geminiApiKey = (process.env.GEMINI_API_KEY || '').trim();
         if (!geminiApiKey) {
-          return sendJson(res, 500, { error: { message: 'GEMINI_API_KEY is not configured in .env' } });
+          return sendApiJson(500, { error: { message: 'GEMINI_API_KEY is not configured in .env' } });
         }
 
         let parsed;
         try {
           parsed = await readJsonBody(req, 6 * 1024 * 1024);
         } catch (err) {
-          return sendJson(res, 400, { error: { message: err.message } });
+          return sendApiJson(400, { error: { message: err.message } });
         }
 
         const model = (parsed.model && /^[a-zA-Z0-9._-]+$/.test(parsed.model))
@@ -750,12 +1210,13 @@ function createAppServer(options = {}) {
           });
           const rawText = await apiRes.text();
           res.writeHead(apiRes.status, {
+            ...corsHeaders,
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store'
           });
           return res.end(rawText);
         } catch (err) {
-          return sendJson(res, 503, { error: { message: err.message || 'Failed to reach Gemini API' } });
+          return sendApiJson(503, { error: { message: err.message || 'Failed to reach Gemini API' } });
         } finally {
           clearTimeout(timer);
         }
@@ -776,6 +1237,12 @@ function createAppServer(options = {}) {
         path.isAbsolute(normalized) ||
         normalized.startsWith('.') ||
         normalized.startsWith('logs') ||
+        normalized.startsWith('lib') ||
+        normalized.startsWith('data') ||
+        normalized.startsWith('scripts') ||
+        normalized.startsWith('www') ||
+        normalized.startsWith('android') ||
+        normalized.startsWith('node_modules') ||
         BLOCKED_FILES.has(normalized.toLowerCase())
       ) {
         res.writeHead(403);
@@ -794,14 +1261,23 @@ function createAppServer(options = {}) {
       res.writeHead(200, {
         'Content-Type': mime,
         'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'SAMEORIGIN',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
         'Content-Length': content.length
       });
       return res.end(req.method === 'HEAD' ? undefined : content);
     } catch (err) {
       console.error('Server error:', err);
-      return sendJson(res, 500, { ok: false, error: 'Internal server error' });
+      return sendApiJson(500, { ok: false, error: 'Internal server error' });
     }
   });
+
+  server.on('close', () => {
+    try { db.close(); } catch { /* ignore */ }
+  });
+
+  return server;
 }
 
 if (require.main === module) {
@@ -842,5 +1318,7 @@ module.exports = {
   buildEmergencyEmail,
   sendViaResend,
   sendViaSmtp,
+  sendViaEmailJS,
+  sendViaFormspree,
   loadEnvFile
 };

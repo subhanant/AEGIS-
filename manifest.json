@@ -1,18 +1,31 @@
 {
-  "name": "AEGIS – Advanced Emergency Guardian & Intelligent Safety",
+  "name": "AEGIS – Emergency Guardian & SOS",
   "short_name": "AEGIS",
-  "description": "Your Safety. Our Priority. A smarter shield for everyone, everywhere.",
+  "description": "Your Safety. Our Priority. Installable emergency SOS alert, live GPS tracking, and rescue directory.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#f4f8ff",
-  "theme_color": "#2563eb",
+  "background_color": "#f8fafc",
+  "theme_color": "#dc2626",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "./logo.png",
-      "sizes": "640x640",
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
